@@ -91,9 +91,16 @@ summary{cursor:pointer;color:var(--gold);padding:6px 0}
     </div>
   </section>
   <section class="card">
+    <h3>Soundeffekte</h3>
+    <p><small>Die Effekte erzeugt die App selbst. Du kannst jeden durch eine eigene Datei ersetzen.</small></p>
+    <label>Lautstärke <input type="range" id="sfxVol" min="0" max="100"></label>
+    <details><summary>Effekte anhören und ersetzen</summary><div id="sfxList"></div><small id="sfxInfo" role="status"></small></details>
+  </section>
+  <section class="card">
     <h3>Abenteuer</h3>
     <div class="row">
       <label>Länge <select id="len"><option value="5">kurz</option><option value="8" selected>mittel</option><option value="11">lang</option></select></label>
+      <label><input type="checkbox" id="mix" checked> Gemischte Gegner (nie im selben Raum)</label>
       <label>Gegner <select id="fac"><option value="">zufällig</option><option value="untot">Untote</option><option value="gruen">Grünhäute</option><option value="chaos">Zargons Garde</option></select></label>
       <label>Schwierigkeit <select id="diff"><option value="0.7">leicht</option><option value="1" selected>normal</option><option value="1.35">schwer</option></select></label>
     </div>
@@ -169,6 +176,7 @@ summary{cursor:pointer;color:var(--gold);padding:6px 0}
       <button id="voiceBtn">Vorlesen: an</button>
       <button id="repeat">Nochmal</button>
       <button id="storyBtn">Story</button>
+      <button id="sfxBtn">Effekte: an</button>
       <button id="musicBtn" hidden>Musik: an</button>
       <input type="range" class="musicVol" id="musicGameVol" min="0" max="100" aria-label="Musiklautstärke" hidden>
       <span id="soundSlot" style="width:44px;height:44px"></span>
@@ -231,7 +239,9 @@ input[type=checkbox]{accent-color:#c8933a}
 #qTitle{font-variant:small-caps;font-size:24px;text-align:center;margin:0;padding-bottom:8px;background:linear-gradient(90deg,transparent,#8a6a35,transparent) bottom/100% 1px no-repeat}
 #board{filter:drop-shadow(0 8px 18px #000c)}
 #zargon{flex:1 1 100%;font-size:18px}
-#musicBtn{flex:1 1 auto}
+#musicBtn,#sfxBtn{flex:1 1 auto}
+.sfxrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.sfxrow strong{min-width:160px}
 #musicGameVol{flex:2 1 120px;min-height:44px}
 input[type=range]{accent-color:#c8933a;box-shadow:none;background:transparent;border:0}
 #search,#traps,#voiceBtn,#repeat,#storyBtn,#spoiler,#quit{flex:1 1 auto}
@@ -558,11 +568,21 @@ function generate(custom){
   const adv=custom||pick(list.length>1?list.filter(a=>a.title!==last):list);
   if(!custom)store.set('dm_last',adv.title);
   const fac=FACTIONS[adv.f];
-  const own=tier=>Object.keys(types).filter(k=>types[k].f===adv.f&&(tier===3?types[k].tier===3:types[k].tier<3));
-  const common=[...fac.common,...own(1)].filter(k=>types[k].count>0);
-  const elite=[...fac.elite,...own(3)].filter(k=>types[k].count>0);
-  const all=[...common,...elite];
-
+  const group=f=>{
+    const own=tier=>Object.keys(types).filter(k=>types[k].f===f&&(tier===3?types[k].tier===3:types[k].tier<3));
+    const common=[...FACTIONS[f].common,...own(1)].filter(k=>types[k].count>0);
+    const elite=[...FACTIONS[f].elite,...own(3)].filter(k=>types[k].count>0);
+    return {common,elite,all:[...common,...elite]};
+  };
+  const {common,elite}=group(adv.f);
+  // Jeder Raum gehört genau einer Gegnerart. Die meisten der Hauptart, einige auch anderen.
+  const others=$('#mix').checked?shuffle(Object.keys(FACTIONS).filter(f=>f!==adv.f&&group(f).all.length)):[];
+  g.roomFac={};
+  const side=shuffle(used.filter(r=>r!==start&&r!==goal));
+  side.forEach((r,i)=>{g.roomFac[r]=others.length&&i<Math.round(side.length*.4)?others[i%others.length]:adv.f;});
+  g.roomFac[goal]=adv.f;
+  g.pools={};
+  for(const f of [adv.f,...others])g.pools[f]=group(f).all;
   let id=1;
   const place=(k,r,extra)=>{
     const f=freeIn(r).find(([a,b])=>!doorTiles.has(K(a,b))&&!g.mons.some(m=>m.x===a&&m.y===b));
@@ -575,7 +595,8 @@ function generate(custom){
   place(bossKind,goal,{boss:true,name:adv.boss.n});
   for(const r of used){
     if(r===start)continue;
-    // Jeder Raum hat eine Hauptart, damit Gruppen stimmig wirken
+    // Jeder Raum hat eine Hauptfigur, damit Gruppen stimmig wirken
+    const {common,elite,all}=group(g.roomFac[r]);
     const main=pick(common.length?common:elite);
     const n=Math.max(1,Math.round((1+rnd(3))*scale));
     for(let i=0;i<n;i++){
@@ -586,7 +607,7 @@ function generate(custom){
       place(k,r);
     }
   }
-  g.pool=all;
+  g.pool=group(adv.f).all;
 
   // Verborgene Fallen im Gang
   const corr=[];
@@ -752,7 +773,8 @@ async function speakWeb(t,choice){
     if(me!==speakRun)return;
     const src=actx.createBufferSource();
     src.buffer=buf;src.connect(actx.destination);
-    at=Math.max(at,actx.currentTime+.05);
+    // Erst den Effekt ausklingen lassen, dann sprechen
+    at=Math.max(at,actx.currentTime+.05,Math.min(fxEnd,actx.currentTime+1.6));
     src.start(at);at+=buf.duration+.2;
     playing.push(src);
     src.onended=()=>{playing=playing.filter(x=>x!==src);};
@@ -808,15 +830,20 @@ const BOSSES={untot:['mumie','krieger'],gruen:['monstrum','ork'],chaos:['gargoyl
 function buildPrompt(){
   const types=monsterTypes();
   const has=f=>[...FACTIONS[f].common,...FACTIONS[f].elite].some(k=>types[k].count>0);
-  const f=$('#fac').value||pick(Object.keys(FACTIONS).filter(has));
+  const hint=$('#wish').value;
+  const wished=/skelett|zombie|mumie|untot/i.test(hint)?'untot':/goblin|\bork|grünh/i.test(hint)?'gruen':'';
+  const f=$('#fac').value||(wished&&has(wished)?wished:pick(Object.keys(FACTIONS).filter(has)));
   if(!f)throw {code:'no_figures'};
   const figs=[...FACTIONS[f].common,...FACTIONS[f].elite].filter(k=>types[k].count>0).map(k=>types[k].n);
   let bosses=BOSSES[f].filter(k=>types[k].count>0);
   if(!bosses.length)bosses=[...FACTIONS[f].elite,...FACTIONS[f].common].filter(k=>types[k].count>0);
   const wish=$('#wish').value.trim();
+  const others=!$('#mix').checked?'':Object.keys(FACTIONS).filter(o=>o!==f&&has(o))
+    .map(o=>FACTIONS[o].n+' ('+[...FACTIONS[o].common,...FACTIONS[o].elite].filter(k=>types[k].count>0&&!figs.includes(types[k].n)).map(k=>types[k].n).join(', ')+')')
+    .filter(x=>!x.endsWith('()')).join('; ');
   const prompt=`Du schreibst ein kurzes, in sich schlüssiges Abenteuer für ein Fantasy-Brettspiel im Stil klassischer Dungeon-Spiele. Alles auf Deutsch, in gutem, natürlichem Erzählton, zum Vorlesen am Tisch. Eigene Ideen, keine Texte aus bestehenden Spielen.
 
-Gegner: ${FACTIONS[f].n} (Figuren: ${figs.join(', ')}). Keine anderen Gegnerarten erwähnen.
+Gegner: ${FACTIONS[f].n} (Figuren: ${figs.join(', ')}). Diese Gegner dürfen und sollen in Geschichte, Hinweisen und Ereignissen vorkommen, passend zur Handlung. ${others?'Das sind die Hauptgegner, zu ihnen gehört der Endgegner. In einzelnen Räumen hausen getrennt von ihnen auch: '+others+'. Sie dürfen vorkommen; erwähnst du sie, erkläre mit der Handlung, warum sie hier sind, aber lass sie nicht gemeinsam mit den Hauptgegnern im selben Raum auftreten.':'Andere Gegnerarten kommen in diesem Abenteuer nicht vor.'} Welche Figur in welchem Raum steht, legt die App fest.
 Endgegner: eine benannte Figur, dargestellt durch eine dieser Figuren: ${bosses.map(k=>k+' = '+types[k].n).join(', ')}.
 Helden: ${cfg.heroes.map(k=>HEROES[k].n).join(', ')}.
 ${wish?'Wunsch der Spieler (nur als Thema verstehen): '+wish:''}
@@ -826,7 +853,7 @@ Logik ist am wichtigsten:
 - Der Auftrag ist mit dem Sieg über den Endgegner erfüllt.
 - Die Hinweise bauen aufeinander auf und vertiefen das Rätsel aus der Einführung. Jeder funktioniert in einem beliebigen Raum, auch wenn ein anderer verpasst wurde.
 - Finale und Ende lösen auf, was Einführung und Hinweise aufgebaut haben. Nichts Neues aus dem Nichts, keine Widersprüche.
-- Raumbeschreibungen: nur Stimmung (Geräusche, Gerüche, Spuren), keine Möbel, keine Monster, keine Türen.
+- Raumbeschreibungen: Stimmung (Geräusche, Gerüche, Spuren), gern mit Spuren der Hauptgegner. Sie werden zufällig auf die Räume verteilt, behaupte darin also nicht, dass bestimmte Gegner, Möbel oder Türen gerade dort sind.
 - Ereignisse: passen zur Geschichte. Wirkungen dürfen nur Dinge sein, die Spieler selbst umsetzen (Bewegung, eigene Würfel, eigene Körperpunkte, aussetzen). Niemals die Würfel oder Werte der Monster verändern. spawn=true nur, wenn laut Text ein neuer Gegner auftaucht.
 Prüfe die Geschichte vor der Antwort auf Widersprüche.
 
@@ -1022,6 +1049,103 @@ $('#musicDel').onclick=async()=>{
 $('#musicBtn').onclick=()=>{musicOn=!musicOn;if(musicOn)startMusic();else stopMusic();musicState();};
 idb('readonly',st=>st.get('music')).then(m=>{if(m&&!music){music=m;musicState(m.name);}}).catch(()=>{});
 
+/* ---------- Soundeffekte: selbst berechnet, ersetzbar durch eigene Dateien ---------- */
+const SFX={door:'Tür',trap:'Falle',attack:'Angriff',block:'Abgewehrt',death:'Monster besiegt',treasure:'Schatzsuche',danger:'Neue Gefahr',victory:'Sieg'};
+let sfxVol=Number(pref('dm_sfxvol')||70),sfxOn=true,fxQueue=new Map(),fxEnd=0;
+const own={},synthCache={}; // eigene Dateien / berechnete Klänge
+const RATE=22050,rand=()=>Math.random()*2-1;
+// Baut eine Tonspur: add(Startzeit, Länge, Funktion(Zeit, Anteil))
+function track(len,build){
+  const data=new Float32Array(Math.ceil(len*RATE));
+  const add=(start,dur,fn)=>{const a=Math.floor(start*RATE),n=Math.floor(dur*RATE);for(let i=0;i<n&&a+i<data.length;i++)data[a+i]+=fn(i/RATE,i/n);};
+  build(add);
+  const peak=data.reduce((m,v)=>Math.max(m,Math.abs(v)),0)||1;
+  return data.map(v=>v/peak*.85);
+}
+const lowpass=k=>{let y=0;return x=>y+=k*(x-y);};
+// Schwingkreis: lässt nur den Bereich um eine Frequenz klingen
+function resonator(freq,q){
+  const w=2*Math.PI*freq/RATE,r=1-w/(2*q);let a=0,b=0;
+  return x=>{const y=x*(1-r)+2*r*Math.cos(w)*a-r*r*b;b=a;a=y;return y;};
+}
+const tone=(f,decay,amp=1)=>t=>Math.sin(2*Math.PI*f*t)*Math.exp(-t*decay)*amp*Math.min(1,t*300);
+const thud=(add,at,amp=1)=>{const lp=lowpass(.08);add(at,.4,t=>(Math.sin(2*Math.PI*(95-60*t)*t)+lp(rand())*2)*Math.exp(-t*13)*amp);};
+const SYNTH={
+  door:()=>track(1.5,add=>{
+    // Knarren: unregelmäßige Reibimpulse, die zwei Holzresonanzen anregen
+    const r1=resonator(520,9),r2=resonator(1150,12);let next=0;
+    add(0,1.15,(t,p)=>{
+      let x=0;
+      if(t>=next){x=1;next=t+1/(55+90*Math.sin(p*3.1)+25*Math.random());}
+      return (r1(x*14)+r2(x*9))*Math.sin(Math.PI*p)**.6;
+    });
+    thud(add,1.1,.7);
+  }),
+  Fallgrube:()=>track(1.3,add=>{const lp=lowpass(.12);add(0,.7,(t,p)=>lp(rand())*(1-p)*p*5+Math.sin(2*Math.PI*(500-300*p)*t)*.15*(1-p));thud(add,.72,1.4);}),
+  Speerfalle:()=>track(1,add=>{for(const at of [0,.16]){let last=0;add(at,.14,(t,p)=>{const n=rand(),h=n-last;last=n;return h*(1-p)**2*.8;});for(const f of [2400,3650,5200])add(at+.1,.6,tone(f,9,.25));thud(add,at+.1,.5);}}),
+  Steinschlag:()=>track(1.8,add=>{const lp=lowpass(.03);add(0,1.7,(t,p)=>lp(rand())*6*(1-p));for(let i=0;i<22;i++){const f=lowpass(.1+Math.random()*.3),at=Math.random()*1.3;add(at,.09,(t,p)=>f(rand())*2.5*(1-p)**2);}}),
+  attack:()=>track(.7,add=>{let last=0;add(0,.05,(t,p)=>{const n=rand(),h=n-last;last=n;return h*(1-p);});for(const [f,d,a] of [[1370,9,.5],[2210,11,.45],[3180,14,.35],[4730,18,.25]])add(0,.65,tone(f,d,a));thud(add,0,.35);}),
+  block:()=>track(.6,add=>{thud(add,0,1);add(0,.3,tone(310,16,.7));add(0,.45,tone(880,11,.25));}),
+  death:()=>track(1.1,add=>{const r=resonator(480,4),lp=lowpass(.2);let ph=0;add(0,.95,(t,p)=>{ph+=(150-95*p+8*Math.sin(t*50))/RATE;return (r((ph%1)*2-1)*5+lp(rand())*.5)*Math.sin(Math.PI*p)**.5;});thud(add,.85,.6);}),
+  treasure:()=>track(1.2,add=>{[1318,1760,2093,1568,2637].forEach((f,i)=>{add(i*.09,.7,tone(f,8,.5));add(i*.09,.4,tone(f*2.76,16,.18));});}),
+  danger:()=>track(2.2,add=>{for(const [f,d,a] of [[73,1.6,1],[110,1.9,.7],[164,2.3,.45],[233,3,.3],[347,4,.2]]){add(0,2.2,tone(f,d,a));add(0,2.2,tone(f*1.006,d,a*.7));}thud(add,0,.6);}),
+  victory:()=>track(2.4,add=>{[[0,392],[.18,523],[.36,659],[.54,784],[.54,523],[.54,659]].forEach(([at,f])=>{const long=at>=.54?1.7:.3;add(at,long,(t,p)=>[1,2,3,4].reduce((v,h)=>v+Math.sin(2*Math.PI*f*h*t)/h,0)*Math.min(1,t*40)*(1-p)**.6*.3);});})
+};
+function fxBuffer(name,variant){
+  if(own[name]?.buf)return own[name].buf;
+  const key=name==='trap'?(SYNTH[variant]?variant:'Fallgrube'):name;
+  if(!synthCache[key]){
+    const data=SYNTH[key](),buf=actx.createBuffer(1,data.length,RATE);
+    buf.copyToChannel(data,0);synthCache[key]=buf;
+  }
+  return synthCache[key];
+}
+function playBuffer(buf,at){
+  const src=actx.createBufferSource(),gain=actx.createGain();
+  gain.gain.value=(sfxVol/100)**2;
+  src.buffer=buf;src.connect(gain);gain.connect(actx.destination);src.start(at);
+}
+// Während einer Aktion nur vormerken, jeder Effekt höchstens einmal
+function sfx(name,variant){fxQueue.set(name,variant);}
+function playFx(){
+  const list=[...fxQueue];fxQueue.clear();
+  if(!list.length||!sfxOn||!sfxVol)return;
+  unlockAudio();
+  let at=actx.currentTime+.02;
+  for(const [name,variant] of list){
+    const buf=fxBuffer(name,variant);
+    playBuffer(buf,at);
+    fxEnd=at+Math.min(buf.duration,1.5);
+    at+=Math.min(buf.duration,.45);
+  }
+}
+async function decodeOwn(name,file){
+  unlockAudio();
+  own[name]={name:file.name,buf:await actx.decodeAudioData(await file.blob.arrayBuffer())};
+}
+function sfxRows(){
+  $('#sfxList').innerHTML=Object.entries(SFX).map(([k,n])=>`<div class="sfxrow"><strong>${n}</strong><button data-play="${k}">Anhören</button><label class="filebtn">Eigene Datei<input type="file" data-file="${k}" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" hidden></label>${own[k]?`<button data-reset="${k}">Standard</button><small>${esc(own[k].name)}</small>`:''}</div>`).join('');
+}
+$('#sfxList').onclick=async e=>{
+  const {play,reset}=e.target.dataset;
+  if(play){unlockAudio();playBuffer(fxBuffer(play,'Fallgrube'),actx.currentTime+.02);}
+  if(reset){delete own[reset];try{await idb('readwrite',st=>st.delete('sfx_'+reset));}catch(err){}sfxRows();}
+};
+$('#sfxList').onchange=async e=>{
+  const k=e.target.dataset.file,f=e.target.files?.[0];
+  if(!k||!f)return;
+  const file={name:f.name,blob:f};
+  try{await decodeOwn(k,file);}catch(err){$('#sfxInfo').textContent='Diese Datei kann der Browser nicht abspielen. Bitte MP3 oder WAV versuchen.';return;}
+  try{await idb('readwrite',st=>st.put(file,'sfx_'+k));}catch(err){}
+  sfxRows();
+};
+$('#sfxVol').value=sfxVol;
+$('#sfxVol').oninput=e=>{sfxVol=+e.target.value;pref('dm_sfxvol',e.target.value);};
+$('#sfxBtn').onclick=e=>{sfxOn=!sfxOn;e.target.textContent='Effekte: '+(sfxOn?'an':'aus');};
+sfxRows();
+// Gespeicherte eigene Effekte laden
+for(const k in SFX)idb('readonly',st=>st.get('sfx_'+k)).then(async f=>{if(f){await decodeOwn(k,f);sfxRows();}}).catch(()=>{});
+
 /* ---------- Geschichte aus der Claude-Version übernehmen ---------- */
 function readImport(){
   let d;
@@ -1055,8 +1179,11 @@ $('#sCopy').onclick=async()=>{
 
 // Alle Meldungen einer Aktion sammeln und am Stück vorlesen
 let buffer=[];
-function say(t,cls=''){G.log.push({t,cls});buffer.push(t);}
+function say(t,cls=''){
+  t=t.replaceAll('Fimir / Monstrum','Monstrum'); // sonst liest die Stimme den Schrägstrich
+  G.log.push({t,cls});buffer.push(t);}
 function flush(){
+  playFx();
   if(buffer.length)speak(buffer.join(' '));
   buffer=[];draw();store.set('dm_game4',G);
 }
@@ -1067,13 +1194,35 @@ const heroAt=(x,y)=>G.heroes.find(h=>h.x===x&&h.y===y&&!h.out);
 const furnAt=(x,y)=>G.furn.some(f=>f.cells.includes(K(x,y)));
 const passEdge=(a,b,c,d)=>AREA[b][a]===AREA[d][c]?!G.doors[edge(a,b,c,d)]||G.open[edge(a,b,c,d)]:!!G.open[edge(a,b,c,d)];
 
-function count(names){const c={};names.forEach(n=>c[n]=(c[n]||0)+1);return Object.entries(c).map(([n,v])=>v+' × '+n).join(', ');}
+// [Artikel, Einzahl, Mehrzahl]
+const FORMS={
+  goblin:['ein','Goblin','Goblins'],ork:['ein','Ork','Orks'],skelett:['ein','Skelett','Skelette'],zombie:['ein','Zombie','Zombies'],
+  mumie:['eine','Mumie','Mumien'],monstrum:['ein','Monstrum','Monstren'],krieger:['ein','Schreckenskrieger','Schreckenskrieger'],gargoyle:['ein','Gargoyle','Gargoyles'],
+  tisch:['ein','Tisch','Tische'],thron:['ein','Thron','Throne'],schrank:['ein','Schrank','Schränke'],regal:['ein','Bücherregal','Bücherregale'],
+  kamin:['ein','Kamin','Kamine'],grab:['ein','Grabmal','Grabmale'],truhe:['eine','Schatztruhe','Schatztruhen'],folter:['eine','Streckbank','Streckbänke'],
+  waffen:['ein','Waffenständer','Waffenständer'],labor:['ein','Alchemistentisch','Alchemistentische']
+};
+const NUM=['null','ein','zwei','drei','vier','fünf','sechs','sieben','acht','neun','zehn','elf','zwölf'];
+const num=n=>NUM[n]??String(n);
+// "ein Ork", "zwei Schatztruhen"; eigene Figuren ohne bekanntes Geschlecht: "einmal Name"
+function amount(k,v){
+  const f=FORMS[k];
+  if(!f)return (v===1?'einmal':num(v)+'mal')+' '+G.types[k].n;
+  return v===1?f[0]+' '+f[1]:num(v)+' '+f[2];
+}
+function count(keys){
+  const c={};keys.forEach(k=>c[k]=(c[k]||0)+1);
+  const parts=Object.entries(c).map(([k,v])=>amount(k,v));
+  const last=parts.pop();
+  return parts.length?parts.join(', ')+' und '+last:last;
+}
 
 // freie Figuren einer Art: Bestand minus alles, was gerade auf dem Tisch steht
 function free(k){
   const onTable=G.mons.filter(m=>m.k===k&&(G.seen[K(m.x,m.y)]||m.boss)).length;
   return G.types[k].count-onTable;
 }
+const poolFor=r=>G.pools?.[G.roomFac?.[r]]||G.pool;
 function revealRoom(r){
   if(G.rooms[r])return;
   G.rooms[r]=true;
@@ -1083,7 +1232,7 @@ function revealRoom(r){
   for(const m of fresh){
     if(m.boss)continue;
     const ok=k=>free(k)-(used[k]||0)>0;
-    const k=ok(m.k)?m.k:G.pool.find(ok);
+    const k=ok(m.k)?m.k:poolFor(r).find(ok);
     if(!k){G.mons.splice(G.mons.indexOf(m),1);continue;}
     if(k!==m.k){m.k=k;m.body=G.types[k].body;}
     used[k]=(used[k]||0)+1;
@@ -1096,9 +1245,9 @@ function revealRoom(r){
     // jeder zweite Raum bringt die Geschichte voran
     if(G.opened%2===1&&G.clue<G.adv.clues.length)say(G.adv.clues[G.clue++],'story');
     else if(G.flavor.length)say(G.flavor.pop(),'story');
-  }else say(G.adv.finale,'story');
-  const things=[...G.furn.filter(f=>f.room===r).map(f=>FUR[f.k].n),...here.map(m=>G.types[m.k].n)];
-  say(things.length?'Stellt auf: '+count(things)+'.':'Der Raum ist leer.');
+  }else{sfx('danger');say(G.adv.finale,'story');}
+  const things=[...G.furn.filter(f=>f.room===r).map(f=>f.k),...here.map(m=>m.k)];
+  say(things.length?'In diesen Raum gehören: '+count(things)+'.':'Der Raum ist leer.');
   const b=here.find(m=>m.boss);
   if(b)say(`Die Figur mit dem goldenen Ring ist ${b.name}. Nehmt dafür: ${G.types[b.k].n}.`,'alarm');
   else if(Math.random()<.35)fire('room');
@@ -1107,7 +1256,7 @@ function look(h){
   const r=AREA[h.y][h.x];
   if(r>=0){revealRoom(r);return;}
   const found=[];
-  const see=(x,y)=>{if(!G.seen[K(x,y)]){G.seen[K(x,y)]=1;const m=G.mons.find(m=>m.x===x&&m.y===y);if(m)found.push(G.types[m.k].n);}};
+  const see=(x,y)=>{if(!G.seen[K(x,y)]){G.seen[K(x,y)]=1;const m=G.mons.find(m=>m.x===x&&m.y===y);if(m)found.push(m.k);}};
   // eigenes Feld und direkte Nachbarn, damit beide Gangspuren sichtbar sind
   for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const x=h.x+a,y=h.y+b;if(inB(x,y)&&AREA[y][x]===-1)see(x,y);}
   for(const [dx,dy] of N4){
@@ -1127,13 +1276,15 @@ function fire(trig,near){
   return true;
 }
 function spawn(h){
-  const keys=G.pool.filter(k=>free(k)>0&&G.types[k].tier<3);
-  if(!keys.length||!h)return;
+  if(!h)return;
   const d=distances([[h.x,h.y]]);
   const spot=Object.entries(d).filter(([k,v])=>v>=2&&v<=5&&G.seen[k]).map(([k])=>k.split(',').map(Number)).find(([x,y])=>!heroAt(x,y)&&!monAt(x,y));
   if(!spot)return;
+  const keys=poolFor(AREA[spot[1]][spot[0]]).filter(k=>free(k)>0&&G.types[k].tier<3);
+  if(!keys.length)return;
   const k=pick(keys);
   G.mons.push({id:Date.now(),k,x:spot[0],y:spot[1],room:AREA[spot[1]][spot[0]],body:G.types[k].body});
+  sfx('danger');
   say(`Neue Figur: ${G.types[k].n}. Stellt sie dorthin, wo die Karte sie zeigt.`,'alarm');
 }
 
@@ -1165,18 +1316,36 @@ function moveHero(h,x,y){
     const t=G.traps[K(a,b)];
     if(t){
       delete G.traps[K(a,b)];
-      say(`${t.type}! ${HEROES[h.k].n} verliert 1 Körperpunkt und bleibt hier stehen.`,'alarm');
+      sfx('trap',t.type);
+      say(`${t.type}! ${HEROES[h.k].n} verliert einen Körperpunkt und bleibt hier stehen.`,'alarm');
       break;
     }
   }
   look(h);
 }
+const DOOR_LINES=[
+  'Die Tür öffnet sich knarrend.',
+  'Mit einem Ächzen gibt das alte Holz nach.',
+  'Die Scharniere kreischen, dann schwingt die Tür auf.',
+  'Ihr stemmt euch gegen die Tür. Widerwillig bewegt sie sich.',
+  'Ein kalter Luftzug schlägt euch entgegen, als die Tür aufgeht.',
+  'Der Riegel schnappt zurück. Die Tür gleitet lautlos auf. Zu lautlos.',
+  'Staub rieselt vom Türsturz, während ihr öffnet.',
+  'Die Tür klemmt, ruckt und springt schließlich auf.',
+  'Vorsichtig drückt ihr die Tür einen Spalt weit auf, dann ganz.',
+  'Das Eisen der Beschläge stöhnt, als die Tür nachgibt.',
+  'Dahinter ist es still. Die Tür schwingt langsam auf.',
+  'Mit einem dumpfen Schlag prallt die Tür gegen die Wand.'
+];
 function openDoor(key){
   const d=G.doors[key];
   const near=G.heroes.some(h=>!h.out&&[d.in,d.out].some(([x,y])=>h.x===x&&h.y===y));
   if(!near){say('Ein Held muss direkt vor der Tür stehen.');return;}
   G.open[key]=true;
-  say('Die Tür öffnet sich knarrend.','story');
+  // Erst alle Sätze durchgehen, bevor sich einer wiederholt
+  if(!G.doorLines?.length)G.doorLines=shuffle([...DOOR_LINES]);
+  sfx('door');
+  say(G.doorLines.pop(),'story');
   revealRoom(d.room);
   G.seen[K(...d.out)]=1;
 }
@@ -1202,14 +1371,15 @@ function zargonTurn(){
         if(!nx)break;
         [m.x,m.y]=nx;G.seen[K(...nx)]=1;steps++;
       }
-      if(steps)say(`${t.n} rückt ${steps} Felder vor. Bitte die Figur versetzen.`);
+      if(steps)say(`${t.n} rückt ${steps===1?'ein Feld':num(steps)+' Felder'} vor. Bitte die Figur versetzen.`);
     }
     const targets=adj();
     if(targets.length){
       const h=pick(targets);
       const skulls=roll(t.atk).filter(v=>v==='skull').length;
+      sfx('attack');
       if(!skulls){say(`${t.n} greift ${HEROES[h.k].n} an und verfehlt.`);continue;}
-      say(`${t.n} greift ${HEROES[h.k].n} an: ${skulls===1?'1 Totenkopf':skulls+' Totenköpfe'}. ${HEROES[h.k].n}, würfle deine Verteidigung!`,'alarm');
+      say(`${t.n} greift ${HEROES[h.k].n} an: ${skulls===1?'ein Totenkopf':num(skulls)+' Totenköpfe'}. ${HEROES[h.k].n}, würfle deine Verteidigung!`,'alarm');
     }
   }
   G.round++;
@@ -1312,8 +1482,9 @@ $('#heroBar').onclick=e=>{
 function damage(m,n){
   const name=m.name||G.types[m.k].n;
   m.body-=n;
-  if(m.body>0){say(`${name} nimmt ${n} Schaden und hat noch ${m.body} Leben.`);return;}
+  if(m.body>0){say(`${name} nimmt ${n===1?'einen Schadenspunkt':num(n)+' Schadenspunkte'} und hat noch ${num(m.body)} Leben.`);return;}
   G.mons=G.mons.filter(x=>x!==m);G.target=null;
+  sfx(m.boss?'victory':'death');
   say(`${name} ist besiegt. Nehmt die Figur vom Brett.`);
   if(m.boss){G.done=G.won=true;say('Sieg! '+G.adv.outro,'story');}
 }
@@ -1325,7 +1496,9 @@ $('#ctx').onclick=e=>{
     const skulls=+b.dataset.skulls;
     const shields=roll(t.def).filter(v=>v==='black').length;
     const dmg=Math.max(0,skulls-shields);
-    say(`${m.name||t.n} verteidigt sich: ${shields===1?'1 Schild':shields+' Schilde'}.`);
+    sfx('attack');
+    if(!dmg)sfx('block');
+    say(`${m.name||t.n} verteidigt sich: ${shields===1?'ein Schild':shields?num(shields)+' Schilde':'keine Schilde'}.`);
     if(dmg)damage(m,dmg);else say('Der Angriff wird abgewehrt.');
     G.target=null;
   }else if(b.dataset.a==='direct')damage(m,1);
@@ -1338,14 +1511,14 @@ $('#search').onclick=()=>{
   if(r<0)say('Schätze findet ihr nur in Räumen.');
   else if(G.mons.some(m=>AREA[m.y][m.x]===r))say('Solange Monster im Raum sind, könnt ihr nicht suchen.');
   else if(G.searched[k])say(`${HEROES[h.k].n} hat diesen Raum schon durchsucht.`);
-  else{G.searched[k]=1;if(!(Math.random()<.4&&fire('search',h)))say(`${HEROES[h.k].n} darf eine Schatzkarte ziehen.`);}
+  else{G.searched[k]=1;sfx('treasure');if(!(Math.random()<.4&&fire('search',h)))say(`${HEROES[h.k].n} darf eine Schatzkarte ziehen.`);}
   flush();
 };
 $('#traps').onclick=()=>{
   const h=G.heroes[G.sel];if(!h||h.out||G.done)return;
   const found=Object.entries(G.traps).filter(([k,t])=>G.seen[k]&&!t.found&&(([x,y])=>Math.abs(x-h.x)+Math.abs(y-h.y)<=6)(k.split(',').map(Number)));
   found.forEach(([,t])=>t.found=true);
-  say(found.length?`${found.length} Falle(n) entdeckt und markiert.`:'Keine Fallen zu sehen.');
+  say(!found.length?'Keine Fallen zu sehen.':found.length===1?'Eine Falle entdeckt und markiert.':`${num(found.length).replace(/^./,c=>c.toUpperCase())} Fallen entdeckt und markiert.`);
   flush();
 };
 $('#zargon').onclick=()=>{zargonTurn();flush();};
