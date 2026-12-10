@@ -30,7 +30,7 @@ button.on{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
 .inv{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
 .inv label{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .inv input{width:72px}
-#importText,#copyText{width:100%}
+#importText,#copyText,#promptText{width:100%}
 textarea{width:100%}
 summary{cursor:pointer;color:var(--gold);padding:6px 0}
 </style>
@@ -48,7 +48,7 @@ summary{cursor:pointer;color:var(--gold);padding:6px 0}
       <label>Stimme <select id="voiceSel"><option value="buttery">Claude: Buttery</option><option value="airy">Claude: Airy</option><option value="glassy">Claude: Glassy</option><option value="rounded">Claude: Rounded</option><option value="browser">Stimme des Geräts</option></select></label>
       <button id="voiceTest">Stimme testen</button>
     </div>
-    <p><input id="wish" style="width:100%" maxlength="300" placeholder="Wunsch für Claude, z. B. verfluchte Mühle, etwas zum Schmunzeln" hidden></p>
+    <p><input id="wish" style="width:100%" maxlength="300" placeholder="Wunsch für die Geschichte, z. B. verfluchte Mühle, etwas zum Schmunzeln" hidden></p>
     <details id="iwSetup" hidden>
       <summary>Inworld verbinden</summary>
       <div class="row">
@@ -59,7 +59,10 @@ summary{cursor:pointer;color:var(--gold);padding:6px 0}
       </div>
     </details>
     <div id="importBox" hidden>
-      <p><textarea id="importText" rows="4" placeholder="Hier die in Claude kopierte Geschichte einfügen"></textarea></p>
+      <p>1. Oben Helden, Gegner und Wunsch festlegen. 2. Prompt kopieren und in Claude oder eine andere KI einfügen. 3. Die Antwort hier unten einfügen.</p>
+      <button id="promptCopy">Prompt kopieren</button>
+      <p id="promptBox" hidden><textarea id="promptText" rows="6" readonly></textarea></p>
+      <p><textarea id="importText" rows="4" placeholder="Hier die Antwort der KI einfügen"></textarea></p>
     </div>
     <small id="voiceInfo"></small>
   </section>
@@ -655,7 +658,7 @@ $('#voiceTest').onclick=()=>speak('Tretet näher, Helden. Zargon hat euch bereit
 
 /* ---------- Claude schreibt das Abenteuer ---------- */
 const BOSSES={untot:['mumie','krieger'],gruen:['monstrum','ork'],chaos:['gargoyle','krieger']};
-async function writeAdventure(signal){
+function buildPrompt(){
   const types=monsterTypes();
   const has=f=>[...FACTIONS[f].common,...FACTIONS[f].elite].some(k=>types[k].count>0);
   const f=$('#fac').value||pick(Object.keys(FACTIONS).filter(has));
@@ -664,7 +667,7 @@ async function writeAdventure(signal){
   let bosses=BOSSES[f].filter(k=>types[k].count>0);
   if(!bosses.length)bosses=[...FACTIONS[f].elite,...FACTIONS[f].common].filter(k=>types[k].count>0);
   const wish=$('#wish').value.trim();
-  const data=await askClaude.json(`Du schreibst ein kurzes, in sich schlüssiges Abenteuer für ein Fantasy-Brettspiel im Stil klassischer Dungeon-Spiele. Alles auf Deutsch, in gutem, natürlichem Erzählton, zum Vorlesen am Tisch. Eigene Ideen, keine Texte aus bestehenden Spielen.
+  const prompt=`Du schreibst ein kurzes, in sich schlüssiges Abenteuer für ein Fantasy-Brettspiel im Stil klassischer Dungeon-Spiele. Alles auf Deutsch, in gutem, natürlichem Erzählton, zum Vorlesen am Tisch. Eigene Ideen, keine Texte aus bestehenden Spielen.
 
 Gegner: ${FACTIONS[f].n} (Figuren: ${figs.join(', ')}). Keine anderen Gegnerarten erwähnen.
 Endgegner: eine benannte Figur, dargestellt durch eine dieser Figuren: ${bosses.map(k=>k+' = '+types[k].n).join(', ')}.
@@ -681,7 +684,12 @@ Logik ist am wichtigsten:
 Prüfe die Geschichte vor der Antwort auf Widersprüche.
 
 Antworte nur mit JSON in genau dieser Form:
-{"title":"","intro":"5 bis 7 Sätze","goal":"1 Satz","bossName":"","bossFigure":"${bosses[0]}","clues":["","","","",""],"finale":"2 bis 3 Sätze beim Betreten des letzten Raums","outro":"2 bis 3 Sätze nach dem Sieg","rooms":["","","","","","","",""],"events":[{"trig":"room","text":"","spawn":false},{"trig":"round","text":"","spawn":true},{"trig":"search","text":"","spawn":false}]}`,{modelTier:'complex',signal,cache:false});
+{"f":"${f}","title":"","intro":"5 bis 7 Sätze","goal":"1 Satz","bossName":"","bossFigure":"${bosses[0]}","clues":["","","","",""],"finale":"2 bis 3 Sätze beim Betreten des letzten Raums","outro":"2 bis 3 Sätze nach dem Sieg","rooms":["","","","","","","",""],"events":[{"trig":"room","text":"","spawn":false},{"trig":"round","text":"","spawn":true},{"trig":"search","text":"","spawn":false}]}`;
+  return {f,bosses,prompt};
+}
+async function writeAdventure(signal){
+  const {f,bosses,prompt}=buildPrompt();
+  const data=await askClaude.json(prompt,{modelTier:'complex',signal,cache:false});
   // Antwort prüfen, bevor sie ins Spiel geht
   const str=v=>typeof v==='string'&&v.trim();
   const list=v=>Array.isArray(v)?v.filter(str):[];
@@ -699,13 +707,24 @@ function readImport(){
   catch(e){throw new Error('Das ist keine vollständige Geschichte. Bitte noch einmal komplett kopieren.');}
   const str=v=>typeof v==='string'&&v.trim();
   const list=v=>Array.isArray(v)?v.filter(str):[];
-  if(!d||!FACTIONS[d.f]||!MON[d.boss?.k]||![d.title,d.intro,d.goal,d.boss.n,d.finale,d.outro].every(str))throw new Error('In der Geschichte fehlen Angaben. Bitte noch einmal komplett kopieren.');
+  const k=d?.boss?.k??d?.bossFigure,n=d?.boss?.n??d?.bossName;
+  if(!d||!FACTIONS[d.f]||![d.title,d.intro,d.goal,n,d.finale,d.outro].every(str))throw new Error('In der Geschichte fehlen Angaben. Bitte noch einmal komplett kopieren.');
   const types=monsterTypes();
   if(![...FACTIONS[d.f].common,...FACTIONS[d.f].elite].some(k=>types[k].count>0))throw new Error('Für diese Geschichte fehlen laut Bestand die Figuren ('+FACTIONS[d.f].n+').');
-  return {f:d.f,title:d.title,intro:d.intro,goal:d.goal,finale:d.finale,outro:d.outro,boss:{k:d.boss.k,n:d.boss.n},
+  return {f:d.f,title:d.title,intro:d.intro,goal:d.goal,finale:d.finale,outro:d.outro,boss:{k:MON[k]?k:BOSSES[d.f][0],n},
     clues:list(d.clues),rooms:list(d.rooms).length?list(d.rooms):null,
     events:(Array.isArray(d.events)?d.events:[]).filter(e=>e&&str(e.text)&&['room','round','search'].includes(e.trig)).map(e=>({trig:e.trig,text:e.text,spawn:e.spawn===true}))};
 }
+$('#promptCopy').onclick=async()=>{
+  let text;
+  try{
+    text=buildPrompt().prompt+'\n\nGib das JSON in einem Codeblock aus. Verwende innerhalb der Texte nur die Anführungszeichen „ und “, niemals gerade Anführungszeichen.';
+  }catch(e){$('#genStatus').textContent='Für diese Gegner fehlen laut Bestand die Figuren.';return;}
+  $('#genStatus').textContent='';
+  try{await navigator.clipboard.writeText(text);$('#promptBox').hidden=true;$('#promptCopy').textContent='Prompt kopiert';}
+  catch(e){$('#promptBox').hidden=false;$('#promptText').value=text;$('#promptText').select();$('#promptCopy').textContent='Text unten markieren und kopieren';}
+  setTimeout(()=>{$('#promptCopy').textContent='Prompt kopieren';},4000);
+};
 $('#sCopy').onclick=async()=>{
   const text=JSON.stringify(G.source);
   try{await navigator.clipboard.writeText(text);$('#sCopy').textContent='Kopiert';}
@@ -1021,7 +1040,7 @@ function startGame(custom){
   buffer=[];flush();openStory();
 }
 let genCtl=null;
-$('#src').onchange=()=>{$('#wish').hidden=$('#src').value!=='ai';$('#importBox').hidden=$('#src').value!=='paste';};
+$('#src').onchange=()=>{$('#wish').hidden=$('#src').value==='fix';$('#importBox').hidden=$('#src').value!=='paste';};
 $('#stopGen').onclick=()=>genCtl?.abort();
 $('#gen').onclick=async()=>{
   if(!cfg.heroes.length){cfg.heroes=['barbar'];renderSetup();}
@@ -1048,7 +1067,7 @@ $('#resume').onclick=()=>{G=store.get('dm_game4');if(!G)return;showGame();draw()
 renderSetup();
 if(WEB){
   $('#src').options[1].remove();
-  $('#src').add(new Option('aus Claude einfügen','paste'));
+  $('#src').add(new Option('aus KI einfügen','paste'));
   voiceOptions([]);
   $('#iwSetup').hidden=false;
   for(const [id,k] of [['iwUrl','iw_url'],['iwCode','iw_code'],['iwModel','iw_model']]){
