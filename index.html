@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stimmentest</title>
+<style>
+:root{--bg:#17151a;--panel:#232027;--line:#3a3540;--ink:#ede6d6;--gold:#d6a54a}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:680px;padding:20px;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+h1{font-family:Georgia,serif;color:var(--gold)}
+select,textarea,button,input{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:.6em .8em}
+textarea,input[type=url],input[type=password]{width:100%}
+summary{cursor:pointer;color:var(--gold);padding:8px 0}
+button{min-height:48px;cursor:pointer}
+button.primary{background:var(--gold);color:#1c1408;font-weight:700}
+button:disabled{opacity:.5}
+label{display:block;margin:12px 0}
+#log{white-space:pre-line;background:var(--panel);border-radius:8px;padding:12px;min-height:3em}
+</style>
+</head>
+<body>
+<h1>Stimmentest</h1>
+<details id="setup" open>
+  <summary>Inworld einrichten</summary>
+  <label>Adresse deines Workers <input id="url" type="url" placeholder="https://name.konto.workers.dev"></label>
+  <label>Zugangscode <input id="code" type="password"></label>
+  <button id="connect">Verbinden</button>
+</details>
+<label>Inworld-Stimme <select id="iwVoice"><option value="">– noch nicht verbunden (Piper liest) –</option></select></label>
+<label>Inworld-Modell <select id="model"><option value="inworld-tts-2">TTS-2 (bessere Qualität)</option><option value="inworld-tts-2-flash">TTS-2 Flash (günstiger)</option></select></label>
+<label>Reserve-Stimme (Piper)
+  <select id="voice">
+    <option value="thorsten/medium/de_DE-thorsten-medium">Thorsten (mittel)</option>
+    <option value="thorsten/high/de_DE-thorsten-high">Thorsten (hoch, größer und langsamer)</option>
+    <option value="thorsten_emotional/medium/de_DE-thorsten_emotional-medium">Thorsten emotional</option>
+    <option value="kerstin/low/de_DE-kerstin-low">Kerstin</option>
+    <option value="ramona/low/de_DE-ramona-low">Ramona</option>
+  </select>
+</label>
+<label id="moodRow" hidden>Stimmung <select id="mood"></select></label>
+<label>Piper-Tempo <input id="tempo" type="range" min="0.8" max="1.4" step="0.05" value="1.1"> <small>rechts = langsamer</small></label>
+<label>Text
+  <textarea id="text" rows="7">Seit sieben Nächten läutet eine Glocke unter dem Dorf Grauweiler. Jeden Morgen sind weitere Gräber leer. Die Küsterin Hedda bittet euch, in die Krypta hinabzusteigen. Doch Abt Morwen erwartet euch bereits.</textarea>
+</label>
+<button class="primary" id="play">Vorlesen</button>
+<button id="stop">Stopp</button>
+<p id="log" role="status">Bereit.</p>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort.min.js"></script>
+<script type="module">
+const VOICES='https://huggingface.co/diffusionstudio/piper-voices/resolve/main/de/de_DE/';
+const WASM='https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize';
+const PHONEMIZER='https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1.0.3/dist/piper-DeOu3H9E.js';
+const $=s=>document.querySelector(s);
+const log=t=>{$('#log').textContent=t;};
+
+// Dateien einmal laden und im Browser speichern
+async function load(url,label){
+  const cache=await caches.open('piper-v1').catch(()=>null);
+  const hit=await cache?.match(url);
+  if(hit)return hit.blob();
+  const res=await fetch(url);
+  if(!res.ok)throw new Error('Download fehlgeschlagen ('+res.status+'): '+url);
+  const total=+res.headers.get('Content-Length')||0,reader=res.body.getReader(),parts=[];
+  let got=0;
+  for(;;){
+    const {done,value}=await reader.read();
+    if(done)break;
+    parts.push(value);got+=value.length;
+    log(`Lade ${label}: ${(got/1e6).toFixed(1)} MB${total?' von '+(total/1e6).toFixed(1)+' MB':''}`);
+  }
+  const blob=new Blob(parts);
+  await cache?.put(url,new Response(blob)).catch(()=>{});
+  return blob;
+}
+
+let phonemizer,wasmUrl,dataUrl;
+const voices={};
+
+async function getVoice(path){
+  if(voices[path])return voices[path];
+  const config=JSON.parse(await (await load(VOICES+path+'.onnx.json','Einstellungen')).text());
+  const model=await load(VOICES+path+'.onnx','Stimme');
+  log('Starte die Stimme …');
+  ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/';
+  const session=await ort.InferenceSession.create(await model.arrayBuffer());
+  return voices[path]={config,session};
+}
+
+// Schritt 1: Text in Lautschrift-Nummern übersetzen
+async function phonemes(text,espeakVoice){
+  phonemizer??=await import(PHONEMIZER);
+  wasmUrl??=URL.createObjectURL(new Blob([await load(WASM+'.wasm','Aussprache')],{type:'application/wasm'}));
+  dataUrl??=URL.createObjectURL(await load(WASM+'.data','Wörterbuch'));
+  return new Promise(async(resolve,reject)=>{
+    try{
+      const mod=await phonemizer.createPiperPhonemize({
+        print:line=>resolve(JSON.parse(line).phoneme_ids),
+        printErr:msg=>reject(new Error(msg)),
+        locateFile:f=>f.endsWith('.wasm')?wasmUrl:f.endsWith('.data')?dataUrl:f
+      });
+      mod.callMain(['-l',espeakVoice,'--input',JSON.stringify([{text}]),'--espeak_data','/espeak-ng-data']);
+    }catch(e){reject(e);}
+  });
+}
+
+// Schritt 2: Das Sprachmodell macht daraus Audio-Samples
+async function synth(text,voice,tempo,mood){
+  const {config,session}=voice;
+  const ids=await phonemes(text,config.espeak.voice);
+  const inf=config.inference;
+  const feeds={
+    input:new ort.Tensor('int64',BigInt64Array.from(ids,BigInt),[1,ids.length]),
+    input_lengths:new ort.Tensor('int64',BigInt64Array.from([BigInt(ids.length)]),[1]),
+    scales:new ort.Tensor('float32',Float32Array.from([inf.noise_scale,inf.length_scale*tempo,inf.noise_w]),[3])
+  };
+  if(Object.keys(config.speaker_id_map||{}).length)
+    feeds.sid=new ort.Tensor('int64',BigInt64Array.from([BigInt(mood||0)]),[1]);
+  const {output}=await session.run(feeds);
+  return {samples:output.data,rate:config.audio.sample_rate};
+}
+
+// ---------- Inworld ----------
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||'';localStorage.setItem(k,v);}catch(e){return '';}};
+['url','code','model'].forEach(id=>{const v=store('iw_'+id);if(v)$('#'+id).value=v;$('#'+id).onchange=()=>store('iw_'+id,$('#'+id).value);});
+
+async function api(path,body){
+  const res=await fetch($('#url').value.trim().replace(/\/+$/,'')+path,{
+    method:body?'POST':'GET',
+    headers:{'X-App-Code':$('#code').value,...(body&&{'Content-Type':'application/json'})},
+    body:body&&JSON.stringify(body)
+  });
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(`${res.status} ${data.message||''}`);
+  return data;
+}
+
+async function connect(){
+  try{
+    log('Verbinde …');
+    const {voices:list=[]}=await api('/voices');
+    if(!list.length)throw new Error('keine deutschen Stimmen erhalten');
+    $('#iwVoice').replaceChildren(...list.map(v=>new Option([v.displayName||v.voiceId,v.description].filter(Boolean).join(' – '),v.voiceId)),new Option('– nur Piper benutzen –',''));
+    const last=store('iw_voice');
+    if(list.some(v=>v.voiceId===last))$('#iwVoice').value=last;
+    $('#setup').open=false;
+    log(`Verbunden: ${list.length} deutsche Stimmen.`);
+  }catch(e){log('Inworld nicht erreichbar: '+e.message+'\nPiper springt beim Vorlesen ein.');}
+}
+$('#connect').onclick=connect;
+$('#iwVoice').onchange=()=>store('iw_voice',$('#iwVoice').value);
+if($('#url').value&&$('#code').value)connect();
+
+// Fertige Aufnahmen merken, damit Wiederholen kein Guthaben kostet
+async function inworld(text){
+  const voiceId=$('#iwVoice').value,modelId=$('#model').value;
+  const key=location.origin+'/audio/'+encodeURIComponent([voiceId,modelId,text].join('|'));
+  const cache=await caches.open('inworld-v1').catch(()=>null);
+  let b64=await (await cache?.match(key))?.text();
+  if(!b64){
+    b64=(await api('/tts',{text,voiceId,modelId})).audioContent;
+    if(!b64)throw new Error('keine Audiodaten erhalten');
+    await cache?.put(key,new Response(b64)).catch(()=>{});
+  }
+  const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+  return ctx.decodeAudioData(bytes.buffer);
+}
+
+// Abspielen über WebAudio, Satz für Satz ohne Pause beim Rechnen
+let ctx,run=0,sources=[];
+function stop(){run++;sources.forEach(s=>{try{s.stop();}catch(e){}});sources=[];}
+$('#stop').onclick=()=>{stop();log('Gestoppt.');};
+
+$('#play').onclick=async()=>{
+  stop();
+  const me=run;
+  ctx??=new (window.AudioContext||window.webkitAudioContext)();
+  ctx.resume(); // muss direkt beim Tippen passieren (iPad)
+  $('#play').disabled=true;
+  try{
+    const sentences=($('#text').value.match(/[^.!?]+[.!?]*/g)||[]).map(x=>x.trim()).filter(Boolean);
+    let useInworld=!!$('#iwVoice').value, reason='', voice=null, at=0;
+    // Bei Inworld mehrere Sätze zusammen (natürlichere Betonung)
+    const parts=[];
+    if(useInworld){
+      for(const x of sentences){
+        if(parts.length&&(parts.at(-1)+' '+x).length<=500)parts[parts.length-1]+=' '+x;
+        else parts.push(x.slice(0,2000));
+      }
+    }else parts.push(...sentences);
+    const t0=performance.now();
+    let first=0;
+    for(let i=0;i<parts.length;i++){
+      log(`Berechne Teil ${i+1} von ${parts.length} …`+(reason?`\nPiper liest, weil Inworld nicht ging: ${reason}`:''));
+      let buf;
+      if(useInworld){
+        try{buf=await inworld(parts[i]);}
+        catch(e){useInworld=false;reason=e.message;i--;continue;}
+      }else{
+        voice??=await getVoice($('#voice').value);
+        fillMoods(voice.config);
+        const {samples,rate}=await synth(parts[i],voice,+$('#tempo').value,+$('#mood').value);
+        buf=ctx.createBuffer(1,samples.length,rate);
+        buf.copyToChannel(Float32Array.from(samples),0);
+      }
+      if(me!==run)return;
+      const src=ctx.createBufferSource();
+      src.buffer=buf;src.connect(ctx.destination);
+      at=Math.max(at,ctx.currentTime+.05);
+      src.start(at);at+=buf.duration+.25;
+      sources.push(src);
+      first||=performance.now()-t0;
+    }
+    log(`Fertig. Gelesen von: ${useInworld?'Inworld':'Piper'}`+(reason?`\nInworld ging nicht: ${reason}`:'')+`\nBis zum ersten Ton: ${(first/1000).toFixed(1)} s`);
+  }catch(e){
+    console.error(e);
+    log('Fehler: '+(e.message||e));
+  }finally{
+    $('#play').disabled=false;
+  }
+};
+
+// Nur die emotionale Stimme bietet Stimmungen an
+function fillMoods(config){
+  const moods=Object.entries(config.speaker_id_map||{});
+  $('#moodRow').hidden=!moods.length;
+  const sel=$('#mood');
+  if(sel.dataset.voice===$('#voice').value)return;
+  sel.dataset.voice=$('#voice').value;
+  sel.replaceChildren(...moods.map(([name,id])=>new Option(name,id)));
+}
+$('#voice').onchange=()=>{$('#moodRow').hidden=true;$('#mood').replaceChildren();delete $('#mood').dataset.voice;};
+</script>
+</body>
+</html>
