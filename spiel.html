@@ -30,10 +30,14 @@ button.on{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
 .inv{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
 .inv label{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .inv input{width:72px}
+.filebtn{display:inline-flex;align-items:center;min-height:44px;padding:0 .8em;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+#cal{max-width:min(96vw,1000px);background:var(--panel);color:var(--ink);border:1px solid var(--gold);border-radius:12px}
+#calCanvas{display:block;max-width:100%;max-height:60vh;margin:0 auto 12px;touch-action:none}
 #importText,#copyText,#promptText{width:100%}
 textarea{width:100%}
 summary{cursor:pointer;color:var(--gold);padding:6px 0}
 </style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-barbar" viewBox="0 0 20 20"><path d="M9.2 3h1.6v14H9.2z" fill="#f2e9d4"/><path d="M9.3 4.5C6 3 3.500 5 3.500 7.500S6 12 9.300 10.500zM10.700 4.500C14 3 16.500 5 16.500 7.500S14 12 10.700 10.500z" fill="#f2e9d4" stroke="#1b1612" stroke-width=".6"/></symbol><symbol id="i-zwerg" viewBox="0 0 20 20"><path d="M5 8.500C5 4.500 7 3.500 10 3.500s5 1 5 5z" fill="#f2e9d4"/><path d="M4.500 8.500h11V10h-11z" fill="#f2e9d4"/><circle cx="7.800" cy="10.800" r=".9" fill="#f2e9d4"/><circle cx="12.200" cy="10.800" r=".9" fill="#f2e9d4"/><path d="M4.800 11.500c2 1.500 8.400 1.500 10.400 0L13 16l-1.500-1.200L10 17.500l-1.500-2.700L7 16z" fill="#f2e9d4"/></symbol><symbol id="i-alb" viewBox="0 0 20 20"><path d="M7 3.500C15 6 15 14 7 16.500" fill="none" stroke="#f2e9d4" stroke-width="1.700" stroke-linecap="round"/><path d="M7 3.500v13" stroke="#f2e9d4" stroke-width=".7"/><path d="M3.500 10h11" stroke="#f2e9d4" stroke-width="1.100"/><path d="M13.500 7.800 17 10l-3.500 2.200zM3 8.300 5 10l-2 1.700z" fill="#f2e9d4"/></symbol><symbol id="i-zauberer" viewBox="0 0 20 20"><path d="M10.500 2.500 14.500 14h-9z" fill="#f2e9d4"/><ellipse cx="10" cy="14.500" rx="7" ry="2.200" fill="#f2e9d4"/><path d="m10 7.500.7 1.700 1.800.1-1.400 1.2.5 1.8-1.600-1-1.600 1 .5-1.800-1.400-1.2 1.800-.1z" fill="#1b1612"/></symbol><symbol id="i-goblin" viewBox="0 0 20 20"><path d="M2 5.500 6.500 8C8 6 12 6 13.500 8L18 5.500 15 11c-.5 3-3 5.500-5 5.500S5.500 14 5 11z" fill="#f2e9d4"/><path d="m6.800 9.500 2.400 1.200-2.2.5zM13.200 9.500l-2.400 1.2 2.2.5z" fill="#1b1612"/><path d="M7.500 13.500q2.5 1.5 5 0l-1 .1-.5.9-.5-.8h-1l-.5.8-.5-.9z" fill="#1b1612"/></symbol><symbol id="i-ork" viewBox="0 0 20 20"><path d="M5 6.500C6.500 3.500 13.500 3.500 15 6.500l1 5-2 4.500H6l-2-4.500z" fill="#f2e9d4"/><path d="m6 8 3 1.300M14 8l-3 1.300" stroke="#1b1612" stroke-width="1.300" stroke-linecap="round"/><path d="M6.500 13h7" stroke="#1b1612" stroke-width="1.100"/><path d="M6.800 14.800 7.500 11l1.400 2.300zM13.200 14.800 12.500 11l-1.400 2.300z" fill="#f2e9d4" stroke="#1b1612" stroke-width=".6"/></symbol><symbol id="i-skelett" viewBox="0 0 20 20"><path d="M10 3c4 0 6.200 2.700 6.200 6 0 2-.8 3-2 3.8V16H5.800v-3.200c-1.2-.8-2-1.8-2-3.800C3.800 5.700 6 3 10 3z" fill="#f2e9d4"/><circle cx="7.300" cy="9.200" r="1.900" fill="#1b1612"/><circle cx="12.700" cy="9.200" r="1.900" fill="#1b1612"/><path d="m10 11 .9 1.800H9.100zM8.200 14v2M10 14v2M11.800 14v2" fill="#1b1612" stroke="#1b1612" stroke-width=".7"/></symbol><symbol id="i-zombie" viewBox="0 0 20 20"><path d="M10 3c4 0 6 3 5.500 7.500S13 17 10 17s-5-2-5.5-6.5S6 3 10 3z" fill="#f2e9d4"/><circle cx="7.500" cy="9" r="1.800" fill="#1b1612"/><path d="M11.500 8.200 14 10.200M14 8.200l-2.500 2" stroke="#1b1612" stroke-width=".9"/><path d="M7 14h6M8 13v2M10 13v2M12 13v2M9 4l2 3M8.800 5.800l1.800-1M9.800 6.800l1.600-.9" stroke="#1b1612" stroke-width=".7"/></symbol><symbol id="i-mumie" viewBox="0 0 20 20"><ellipse cx="10" cy="10" rx="6" ry="7.200" fill="#f2e9d4"/><path d="M5 5.500 15 7M4 9l12-1.500M4.500 13 15 11.500M6 15.500l8-1" stroke="#1b1612" stroke-width=".7" fill="none"/><path d="M5 9.600 15.500 8.700v2L5 11.400z" fill="#1b1612"/><circle cx="8" cy="10.300" r=".8" fill="#e8c14b"/><circle cx="12.500" cy="9.900" r=".8" fill="#e8c14b"/></symbol><symbol id="i-monstrum" viewBox="0 0 20 20"><path d="M6 7C3 6.500 2.500 4 3.500 2.500 4 5 6 4.500 7.500 5.500zM14 7c3-.5 3.5-3 2.5-4.5C16 5 14 4.500 12.500 5.500z" fill="#f2e9d4"/><path d="M10 4.500c4 0 6 2.500 6 6s-2.5 6.500-6 6.500-6-3-6-6.500 2-6 6-6z" fill="#f2e9d4"/><ellipse cx="10" cy="9.200" rx="2.600" ry="2" fill="#1b1612"/><circle cx="10" cy="9.200" r=".9" fill="#e8c14b"/><path d="m6.500 13 1.200 1.300L9 13l1 1.400L11 13l1.300 1.300L13.500 13" fill="none" stroke="#1b1612" stroke-width=".9"/></symbol><symbol id="i-krieger" viewBox="0 0 20 20"><path d="M4 8 2.500 3 7 5.500zM16 8l1.500-5L13 5.500z" fill="#f2e9d4"/><path d="M5 6.500C7 3.500 13 3.500 15 6.500V14l-3 3H8l-3-3z" fill="#f2e9d4"/><path d="M6 9h8v1.800h-3V16H9v-5.200H6z" fill="#1b1612"/><circle cx="7.600" cy="9.900" r=".7" fill="#ff5a3c"/><circle cx="12.400" cy="9.900" r=".7" fill="#ff5a3c"/></symbol><symbol id="i-gargoyle" viewBox="0 0 20 20"><path d="M8 9C6 5 3.500 4 1.500 5c1 1 1.2 2 1 3.500 1-.5 2 0 2.2 1.2.8-.5 1.800 0 2 1.300zM12 9c2-4 4.500-5 6.500-4-1 1-1.200 2-1 3.500-1-.5-2 0-2.2 1.2-.8-.5-1.8 0-2 1.3z" fill="#f2e9d4"/><path d="M7 7 6.500 3.500 9 6h2l2.500-2.500L13 7c1 2 .5 5-1 6.500L10 17l-2-3.500C6.500 12 6 9 7 7z" fill="#f2e9d4"/><path d="m7.700 9 1.8 1-1.6.4zM12.300 9l-1.800 1 1.6.4zM8.500 12.300h3l-1.5 1.4z" fill="#1b1612"/></symbol><symbol id="i-eigen" viewBox="0 0 20 20"><path d="M4 4c2 1 3 1 6 1s4 0 6-1c1 7-1 12-6 13-5-1-7-6-6-13z" fill="#f2e9d4"/><path d="M7 9.500h2v1.500H7zM11 9.500h2v1.500h-2zM8 13h4v1H8z" fill="#1b1612"/></symbol></svg>
 <main id="setup">
   <h1>Dunkelmeister</h1>
   <p>Die App spielt Zargon. Ihr spielt die Helden.</p>
@@ -65,6 +69,15 @@ summary{cursor:pointer;color:var(--gold);padding:6px 0}
       <p><textarea id="importText" rows="4" placeholder="Hier die Antwort der KI einfügen"></textarea></p>
     </div>
     <small id="voiceInfo"></small>
+  </section>
+  <section class="card">
+    <h3>Spielbrett-Bild</h3>
+    <p><small>Ein Scan oder Foto deines Bretts. Es bleibt nur auf diesem Gerät.</small></p>
+    <div class="row">
+      <label class="filebtn">Bild wählen<input type="file" id="bgFile" accept="image/*" hidden></label>
+      <button id="bgDel" hidden>Bild entfernen</button>
+      <span id="bgInfo" role="status"></span>
+    </div>
   </section>
   <section class="card">
     <h3>Abenteuer</h3>
@@ -116,6 +129,9 @@ summary{cursor:pointer;color:var(--gold);padding:6px 0}
 #left{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
 #boardWrap{flex:1;min-height:0}
 #board{width:100%;height:100%;display:block;touch-action:manipulation}
+#legend{display:flex;gap:14px;overflow-x:auto;white-space:nowrap;flex:none;min-height:34px;align-items:center;font-size:14px}
+#legend span{display:inline-flex;align-items:center;gap:6px}
+#legend svg{height:28px;width:28px}
 #side{display:flex;flex-direction:column;gap:10px;min-height:0}
 #log{flex:1;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;min-height:120px}
 #log p{margin:0 0 .8em;padding-bottom:.8em;border-bottom:1px solid var(--line)}
@@ -127,6 +143,7 @@ summary{cursor:pointer;color:var(--gold);padding:6px 0}
   <div id="left">
     <div class="row" id="heroBar"></div>
     <div id="boardWrap"><svg id="board" viewBox="0 0 520 380" aria-label="Spielbrett"></svg></div>
+    <div id="legend" aria-label="Legende"></div>
     <div class="row" id="ctx"></div>
   </div>
   <aside id="side">
@@ -153,6 +170,12 @@ summary{cursor:pointer;color:var(--gold);padding:6px 0}
 #story::backdrop{background:rgba(0,0,0,.75)}
 #story .goal{color:var(--gold);font-weight:700}
 </style>
+<dialog id="cal">
+  <h2>Spielfeld ausrichten</h2>
+  <p>Zieh die vier Punkte auf die äußeren Ecken des Kästchenrasters (ohne den schwarzen Rand). Die Linien sollten auf den Fugen liegen.</p>
+  <canvas id="calCanvas"></canvas>
+  <div class="row"><button id="calCancel">Abbrechen</button><button class="primary" id="calOk">Übernehmen</button></div>
+</dialog>
 <dialog id="story">
   <h2 id="sTitle"></h2>
   <p id="sIntro"></p>
@@ -338,6 +361,59 @@ function monsterTypes(){
   cfg.custom.forEach((c,i)=>t['c'+i]={...base[c.tier],n:c.n,s:c.n.slice(0,2),c:'#9b4d73',tier:c.tier,f:c.f||'chaos',count:c.count});
   return t;
 }
+
+/* ---------- Grafik: Möbel von oben (gezeichnet in Normallage, Rückseite oben) ---------- */
+const box=(x,y,w,h,fill,rx=1.5,stroke='#1a1009',sw=1)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+const dot=(x,y,r,fill,stroke='none')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width=".7"/>`;
+const stroke=(d,col,w=1)=>`<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round"/>`;
+const times=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+const FURART={
+  tisch:(w,h)=>box(2,3,w-4,h-6,'#8a5a30',3)+times(3,i=>stroke(`M5 ${10+i*(h-20)/2}H${w-5}`,'#5e3a1c',.8))
+    +dot(13,14,4,'#c9c2b0','#3a3026')+dot(w-14,h-13,3,'#b98a2e','#3a2a10')+box(w/2-6,h/2-4,12,9,'#e8dcbc',.5),
+  thron:(w,h)=>box(2,2,16,6,'#b8892b',2)+box(4,7,12,11,'#8e1f24',2)+box(2,7,3,11,'#b8892b')+box(15,7,3,11,'#b8892b')+dot(10,5,1.8,'#d8433a','#3a1a08'),
+  schrank:(w,h)=>box(2,2,w-4,h-5,'#6a4426',1.5)+stroke(`M${w/2} 3V${h-4}`,'#2d1b0d',1.2)+dot(w/2-4,h/2,1.3,'#d6a54a')+dot(w/2+4,h/2,1.3,'#d6a54a')+box(5,5,w/2-12,h-11,'none',1,'#4a2d17')+box(w/2+7,5,w/2-12,h-11,'none',1,'#4a2d17'),
+  regal:(w,h)=>box(1.5,2,w-3,h-5,'#5a3b20',1)+times(13,i=>box(3.5+i*4.1,4+(i%3),3.2,h-9-(i%3),['#8c3b32','#3f5d7a','#4f6b3a','#a37c34','#6b4a73'][i%5],.4,'#1a1009',.5)),
+  kamin:(w,h)=>box(1,1,w-2,h-3,'#77716a',2)+box(9,4,w-18,h-6,'#1b120d',3)
+    +times(3,i=>`<path d="M${w/2-12+i*10} ${h-4}q-4-5 2-11 0 4 3 5 4 3 0 6z" fill="${i===1?'#f6c344':'#e0662a'}"/>`)+stroke(`M14 ${h-3}L${w-14} ${h-5}`,'#4a2d17',2),
+  grab:(w,h)=>box(2,2,w-4,h-4,'#8c8c92',4,'#26262a',1.5)+box(6,6,w-12,h-12,'#a4a4aa',6,'#55555c')
+    +dot(w/2,15,5,'#c6c6cc','#55555c')+stroke(`M${w/2} 22V${h-12}M${w/2-8} 28H${w/2+8}M${w/2-5} ${h-11}L${w/2} ${h-17}L${w/2+5} ${h-11}`,'#55555c',2),
+  truhe:(w,h)=>box(2,4,16,12,'#8a5a22',3)+box(5,4,2.4,12,'#d6a54a',0,'#3a2a10',.5)+box(12.6,4,2.4,12,'#d6a54a',0,'#3a2a10',.5)+stroke('M2.5 9H17.5','#3a2410',1)+box(8.5,8,3,4,'#e9c46a',.6),
+  folter:(w,h)=>box(4,3,w-8,h-6,'#5b4030',2)+times(5,i=>stroke(`M6 ${13+i*8}H${w-6}`,'#3b281c',.8))+box(2,5,w-4,4,'#3a2a20',2)+box(2,h-9,w-4,4,'#3a2a20',2)
+    +stroke(`M12 9L${w/2-3} 20M${w-12} 9L${w/2+3} 20M12 ${h-9}L${w/2-3} ${h-20}M${w-12} ${h-9}L${w/2+3} ${h-20}`,'#c8a96a',1.2),
+  waffen:(w,h)=>box(2,2,w-4,5,'#5d4027')+times(5,i=>{const x=9+i*10.5;return stroke(`M${x} 4V${h-3}`,'#8a6a45',1.6)
+    +(i%2?`<path d="M${x-3} ${h-8}L${x} ${h-2}L${x+3} ${h-8}Z" fill="#c9d1d8" stroke="#23282d" stroke-width=".7"/>`:`<path d="M${x} ${h-9}q6 0 5 6l-5-2z" fill="#c9d1d8" stroke="#23282d" stroke-width=".7"/>`);}),
+  labor:(w,h)=>box(2,3,w-4,h-6,'#4a5a4c',3)+dot(14,15,6,'#3fae7a','#e9f5ee')+box(12.5,5,3,5,'#b9d8cc',.5)+dot(w-15,h-14,5,'#8e5bc4','#efe6fa')
+    +dot(w/2,h-12,3.5,'#d8563c','#fbe9e4')+box(w/2-9,8,18,11,'#e3d5b0',.5)+stroke(`M${w/2-6} 12H${w/2+6}M${w/2-6} 15H${w/2+3}`,'#6b5a3a',.7)+dot(w-12,11,3.5,'#e8e0c8','#3a3026')
+};
+function furnArt(f){
+  const d=FUR[f.k],rot=f.w!==d.w;
+  const wall=(x,y)=>AREA[y]?.[x]!==f.room;
+  // Rückseite zur Wand drehen
+  let turn=rot?90:0;
+  if(!rot&&!wall(f.x,f.y-1)&&wall(f.x,f.y+f.h))turn=180;
+  if(rot&&!wall(f.x+f.w,f.y)&&wall(f.x-1,f.y))turn=270;
+  const w=d.w*S,h=d.h*S,cx=(f.x+f.w/2)*S,cy=(f.y+f.h/2)*S;
+  return `<g transform="translate(${cx} ${cy}) rotate(${turn}) translate(${-w/2} ${-h/2})" pointer-events="none">${FURART[f.k](w,h)}</g>`;
+}
+// Tür liegt auf der Kante, gezeichnet waagerecht um den Mittelpunkt
+function doorArt(cx,cy,vert,open){
+  const posts=box(-11,-4,4,8,'#9d978c',1)+box(7,-4,4,8,'#9d978c',1);
+  const leaf=box(-7,-3,14,6,'#8a5225',.8)+stroke('M-2.3 -3V3M2.3 -3V3','#4d2a10',.7)+box(-7,-.8,14,1.6,'#3b3b40',0,'none')+dot(4.5,0,1.1,'#e9c46a');
+  const inner=open?box(-7,-1,14,2,'#2a1b10',0,'none')+`<g transform="translate(-6 0) rotate(65) translate(6 0)">${leaf}</g>`:leaf;
+  return `<g transform="translate(${cx} ${cy}) rotate(${vert?90:0})" pointer-events="none">${inner}${posts}</g>`;
+}
+const TRAPART={
+  Fallgrube:box(2.5,2.5,15,15,'#0d0a08',2,'#6b5a45',1.5)+box(6,6,8,8,'#000',1,'#2a2118',1),
+  Speerfalle:[[6,6],[14,6],[10,10],[6,14],[14,14]].map(([x,y])=>`<path d="M${x-2.4} ${y+2.4}L${x} ${y-3}L${x+2.4} ${y+2.4}Z" fill="#d8dde2" stroke="#222" stroke-width=".7"/>`).join(''),
+  Steinschlag:['M3 14l2-6 5-1 2 5-3 4z','M10 6l4-3 4 4-2 4-4-1z','M11 14l4-2 3 3-2 3h-4z'].map(d=>`<path d="${d}" fill="#8d867a" stroke="#222" stroke-width=".8"/>`).join('')
+};
+const trapArt=(x,y,type)=>`<g transform="translate(${x*S} ${y*S})" pointer-events="none">${box(.8,.8,18.4,18.4,'none',2,'#e0432f',1.4)}${TRAPART[type]||''}</g>`;
+// Spielfigur: Sockel in Artfarbe mit Symbol
+const iconId=k=>/^c\d/.test(k)?'eigen':k;
+const figure=(x,y,col,k,ring,boss)=>`<g transform="translate(${x*S} ${y*S})" pointer-events="none">`
+  +`<circle cx="10.6" cy="11.2" r="9.4" fill="#000" opacity=".45"/><circle cx="10" cy="10" r="9.2" fill="${col}" stroke="${ring}" stroke-width="1.6"/>`
+  +`<circle cx="10" cy="10" r="7.7" fill="#000" opacity=".28"/><use href="#i-${iconId(k)}" x="2" y="2" width="16" height="16"/>`
+  +(boss?`<path d="M5 2.5L4 -3L7.500 0L10 -4L12.500 0L16 -3L15 2.500Z" fill="#ffd36b" stroke="#3a2a08" stroke-width=".7"/>`:'')+`</g>`;
 
 /* ---------- Generator ---------- */
 function generate(custom){
@@ -700,6 +776,107 @@ async function writeAdventure(signal){
     events:(Array.isArray(data.events)?data.events:[]).filter(e=>e&&str(e.text)&&['room','round','search'].includes(e.trig)).map(e=>({trig:e.trig,text:e.text,spawn:e.spawn===true}))};
 }
 
+/* ---------- Eigenes Brettbild (bleibt im Browser gespeichert) ---------- */
+let boardImg=null,calSrc=null,calPts=[],calDrag=-1;
+try{boardImg=localStorage.getItem('dm_board');}catch(e){}
+function bgState(msg){
+  $('#bgDel').hidden=!boardImg;
+  $('#bgInfo').textContent=msg??(boardImg?'Eigenes Bild aktiv.':'Gezeichnete Karte aktiv.');
+}
+// Dunklen Rand erkennen, als Startvorschlag für die Ecken
+function findField(c){
+  const {width:w,height:h}=c,d=c.getContext('2d').getImageData(0,0,w,h).data;
+  const bright=(x,y)=>{const i=(y*w+x)*4;return d[i]+d[i+1]+d[i+2]>120;};
+  const lit=(len,other,get)=>{
+    const ok=i=>{let n=0,t=0;for(let j=0;j<other;j+=4){t++;if(get(i,j))n++;}return n>t*.5;};
+    let a=0,b=len-1;
+    while(a<b&&!ok(a))a++;
+    while(b>a&&!ok(b))b--;
+    return b-a>len*.4?[a,b+1]:[0,len];
+  };
+  const [x0,x1]=lit(w,h,(x,y)=>bright(x,y)),[y0,y1]=lit(h,w,(y,x)=>bright(x,y));
+  return [[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+}
+// Abbildung Einheitsquadrat -> vier Eckpunkte (gleicht schräge Fotos aus)
+function mapper([[x0,y0],[x1,y1],[x2,y2],[x3,y3]]){
+  const dx1=x1-x2,dx2=x3-x2,dx3=x0-x1+x2-x3,dy1=y1-y2,dy2=y3-y2,dy3=y0-y1+y2-y3;
+  const det=dx1*dy2-dx2*dy1;
+  const g=(dx3*dy2-dx2*dy3)/det,h=(dx1*dy3-dx3*dy1)/det;
+  const a=x1-x0+g*x1,b=x3-x0+h*x3,d=y1-y0+g*y1,e=y3-y0+h*y3;
+  return (u,v)=>{const z=g*u+h*v+1;return [(a*u+b*v+x0)/z,(d*u+e*v+y0)/z];};
+}
+function calDraw(){
+  const c=$('#calCanvas'),x=c.getContext('2d'),m=mapper(calPts);
+  x.drawImage(calSrc,0,0);
+  x.strokeStyle='rgba(0,255,255,.7)';x.lineWidth=c.width/900;x.beginPath();
+  const line=(a,b)=>{x.moveTo(...m(...a));x.lineTo(...m(...b));};
+  for(let i=0;i<=W;i++)line([i/W,0],[i/W,1]);
+  for(let j=0;j<=H;j++)line([0,j/H],[1,j/H]);
+  x.stroke();
+  x.fillStyle='rgba(255,60,40,.55)';x.strokeStyle='#fff';x.lineWidth=c.width/300;
+  for(const [a,b] of calPts){x.beginPath();x.arc(a,b,c.width/50,0,7);x.fill();x.stroke();}
+}
+function calPoint(e){
+  const c=$('#calCanvas'),r=c.getBoundingClientRect();
+  return [Math.max(0,Math.min(c.width,(e.clientX-r.left)*c.width/r.width)),Math.max(0,Math.min(c.height,(e.clientY-r.top)*c.height/r.height))];
+}
+$('#calCanvas').onpointerdown=e=>{
+  const [x,y]=calPoint(e),d=calPts.map(([a,b])=>Math.hypot(a-x,b-y));
+  calDrag=d.indexOf(Math.min(...d));
+  if(d[calDrag]>$('#calCanvas').width*.1){calDrag=-1;return;}
+  $('#calCanvas').setPointerCapture(e.pointerId);
+};
+$('#calCanvas').onpointermove=e=>{if(calDrag<0)return;calPts[calDrag]=calPoint(e);calDraw();};
+$('#calCanvas').onpointerup=$('#calCanvas').onpointercancel=()=>{calDrag=-1;};
+$('#bgFile').onchange=e=>{
+  const file=e.target.files[0];
+  e.target.value='';
+  if(!file)return;
+  const fail=()=>bgState('Das Bild ließ sich nicht öffnen. Bitte als JPG oder PNG versuchen.');
+  const reader=new FileReader();
+  reader.onerror=fail;
+  reader.onload=()=>{
+    const img=new Image();
+    img.onerror=fail;
+    img.onload=()=>{
+      const k=Math.min(1,2000/Math.max(img.width,img.height));
+      calSrc=document.createElement('canvas');
+      calSrc.width=Math.round(img.width*k);calSrc.height=Math.round(img.height*k);
+      calSrc.getContext('2d').drawImage(img,0,0,calSrc.width,calSrc.height);
+      const c=$('#calCanvas');c.width=calSrc.width;c.height=calSrc.height;
+      calPts=findField(calSrc);calDraw();
+      $('#cal').showModal();
+    };
+    img.src=reader.result;
+  };
+  reader.readAsDataURL(file);
+};
+function warp(){
+  const ow=W*60,oh=H*60,sw=calSrc.width,sh=calSrc.height,m=mapper(calPts);
+  const src=calSrc.getContext('2d').getImageData(0,0,sw,sh).data;
+  const out=document.createElement('canvas');out.width=ow;out.height=oh;
+  const ctx=out.getContext('2d'),img=ctx.createImageData(ow,oh),d=img.data;
+  for(let y=0,o=0;y<oh;y++)for(let x=0;x<ow;x++,o+=4){
+    let [px,py]=m((x+.5)/ow,(y+.5)/oh);
+    px=Math.max(0,Math.min(sw-1.001,px-.5));py=Math.max(0,Math.min(sh-1.001,py-.5));
+    const x0=px|0,y0=py|0,fx=px-x0,fy=py-y0,i=(y0*sw+x0)*4,j=i+sw*4;
+    for(let c=0;c<3;c++)d[o+c]=(src[i+c]*(1-fx)+src[i+4+c]*fx)*(1-fy)+(src[j+c]*(1-fx)+src[j+4+c]*fx)*fy;
+    d[o+3]=255;
+  }
+  ctx.putImageData(img,0,0);
+  return out.toDataURL('image/jpeg',.85);
+}
+$('#calOk').onclick=()=>{
+  boardImg=warp();
+  let msg;
+  try{localStorage.setItem('dm_board',boardImg);}
+  catch(e){msg='Bild aktiv, aber der Browser konnte es nicht speichern. Beim nächsten Mal neu wählen.';}
+  $('#cal').close();bgState(msg);
+};
+$('#calCancel').onclick=()=>$('#cal').close();
+$('#bgDel').onclick=()=>{boardImg=null;try{localStorage.removeItem('dm_board');}catch(e){}bgState();};
+bgState();
+
 /* ---------- Geschichte aus der Claude-Version übernehmen ---------- */
 function readImport(){
   let d;
@@ -896,45 +1073,58 @@ function zargonTurn(){
 }
 
 /* ---------- Zeichnen ---------- */
+function drawLegend(vis){
+  const chip=(art,name)=>`<span>${art}${esc(name)}</span>`;
+  const token=(k,col)=>`<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="${col}"/><use href="#i-${iconId(k)}" x="2" y="2" width="16" height="16"/></svg>`;
+  const count=list=>list.reduce((o,k)=>(o[k]=(o[k]||0)+1,o),{});
+  let out=G.heroes.filter(h=>!h.out).map(h=>chip(token(h.k,HEROES[h.k].c),HEROES[h.k].n)).join('');
+  for(const [k,n] of Object.entries(count(G.mons.filter(m=>vis(m.x,m.y)).map(m=>m.k))))out+=chip(token(k,G.types[k].c),`${n}× ${G.types[k].n}`);
+  for(const [k,n] of Object.entries(count(G.furn.filter(f=>vis(f.x,f.y)).map(f=>f.k)))){
+    const w=FUR[k].w*S,h=FUR[k].h*S;
+    out+=chip(`<svg viewBox="0 0 ${w} ${h}">${FURART[k](w,h)}</svg>`,`${n}× ${FUR[k].n}`);
+  }
+  $('#legend').innerHTML=out;
+}
 function draw(){
   const spoil=G.spoil;
   const vis=(x,y)=>spoil||G.seen[K(x,y)];
-  let s='';
+  let s=boardImg?`<image href="${boardImg}" width="${W*S}" height="${H*S}" preserveAspectRatio="none"/>`:'';
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     const r=AREA[y][x];
-    const fill=vis(x,y)?(r<0?'#cfc7b2':ROOMS[r][4]):(r<0?'#34313a':'#232027');
-    s+=`<rect x="${x*S}" y="${y*S}" width="${S}" height="${S}" fill="${fill}" stroke="#000" stroke-opacity=".25" data-t="${x},${y}"/>`;
+    let look;
+    // Mit Bild: Aufgedecktes bleibt klar, der Rest liegt im Dunkeln
+    if(boardImg)look=vis(x,y)?'fill="transparent"':'fill="#08070a" fill-opacity=".78"';
+    else look=`fill="${vis(x,y)?(r<0?'#cfc7b2':ROOMS[r][4]):(r<0?'#34313a':'#232027')}" stroke="#000" stroke-opacity=".25"`;
+    s+=`<rect x="${x*S}" y="${y*S}" width="${S}" height="${S}" ${look} data-t="${x},${y}"/>`;
   }
   let walls='';
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     if(x+1<W&&AREA[y][x]!==AREA[y][x+1])walls+=`M${(x+1)*S} ${y*S}v${S}`;
     if(y+1<H&&AREA[y][x]!==AREA[y+1][x])walls+=`M${x*S} ${(y+1)*S}h${S}`;
   }
-  s+=`<path d="${walls}" fill="none" stroke="#0b0a0c" stroke-width="3" stroke-linecap="square" pointer-events="none"/>`;
+  if(!boardImg)s+=`<path d="${walls}" fill="none" stroke="#0b0a0c" stroke-width="3" stroke-linecap="square" pointer-events="none"/>`;
   const label=(x,y,t,size=8,col='#fff')=>`<text x="${x}" y="${y}" font-size="${size}" fill="${col}" text-anchor="middle" dominant-baseline="central" pointer-events="none">${esc(t)}</text>`;
   const [sx,sy]=G.stairs;
-  s+=`<path d="M${sx*S+3} ${sy*S+17}h4v-4h4v-4h4v-4h3" fill="none" stroke="#3b2f1c" stroke-width="2" pointer-events="none"/>`;
-  G.furn.forEach(f=>{
-    if(!vis(f.x,f.y))return;
-    s+=`<rect x="${f.x*S+2}" y="${f.y*S+2}" width="${f.w*S-4}" height="${f.h*S-4}" rx="3" fill="${FUR[f.k].c}" stroke="#1d130a" pointer-events="none"/>`+label((f.x+f.w/2)*S,(f.y+f.h/2)*S,f.w===1?FUR[f.k].s.slice(0,2):FUR[f.k].s,7);
-  });
+  s+=`<g transform="translate(${sx*S} ${sy*S})" pointer-events="none">${box(1,1,18,18,'#6f675a',2)}${times(4,i=>box(3+i*3.6,3+i*1.8,3.4,14-i*3.6,['#d5cdbb','#a9a192','#7d766a','#4d483f'][i],0,'#1a1712',.5))}</g>`;
+  G.furn.forEach(f=>{if(vis(f.x,f.y))s+=furnArt(f);});
   Object.entries(G.traps).forEach(([k,t])=>{
     const [x,y]=k.split(',').map(Number);
-    if(t.found||spoil)s+=label(x*S+10,y*S+10,'✕',16,'#8b1e16');
+    if(t.found||spoil)s+=trapArt(x,y,t.type);
   });
   Object.entries(G.doors).forEach(([key,d])=>{
     if(!vis(...d.in)&&!vis(...d.out))return;
     const [a,b]=d.in,[c,e]=d.out,vert=a!==c;
-    const x=vert?Math.max(a,c)*S-4:a*S+2,y=vert?b*S+2:Math.max(b,e)*S-4;
-    s+=`<rect x="${x}" y="${y}" width="${vert?8:16}" height="${vert?16:8}" fill="${G.open[key]?'#e9dfc8':'#c0661f'}" stroke="#000" pointer-events="none"/>`;
+    const cx=vert?Math.max(a,c)*S:a*S+10,cy=vert?b*S+10:Math.max(b,e)*S;
+    if(!G.open[key])s+=`<ellipse cx="${cx}" cy="${cy}" rx="${vert?7:13}" ry="${vert?13:7}" fill="#ffb347" opacity=".45" pointer-events="none"/>`;
+    s+=doorArt(cx,cy,vert,G.open[key]);
     // große unsichtbare Tippfläche
-    if(!G.open[key])s+=`<circle cx="${x+(vert?4:8)}" cy="${y+(vert?8:4)}" r="9" fill="transparent" data-door="${key}"/>`;
+    if(!G.open[key])s+=`<circle cx="${cx}" cy="${cy}" r="9" fill="transparent" data-door="${key}"/>`;
   });
-  const token=(x,y,col,t,ring)=>`<circle cx="${x*S+10}" cy="${y*S+10}" r="8.5" fill="${col}" stroke="${ring}" stroke-width="2" pointer-events="none"/>`+label(x*S+10,y*S+10,t);
-  G.mons.forEach(m=>{if(vis(m.x,m.y))s+=token(m.x,m.y,G.types[m.k].c,G.types[m.k].s,m.boss?'#ffd36b':'#000');});
+  G.mons.forEach(m=>{if(vis(m.x,m.y))s+=figure(m.x,m.y,G.types[m.k].c,m.k,m.boss?'#ffd36b':'#0c0a09',m.boss);});
   const tm=G.mons.find(m=>m.id===G.target);
   if(tm)s+=`<circle cx="${tm.x*S+10}" cy="${tm.y*S+10}" r="12" fill="none" stroke="#ff4d3d" stroke-width="2.5" pointer-events="none"/>`;
-  G.heroes.forEach((h,i)=>{if(!h.out)s+=token(h.x,h.y,HEROES[h.k].c,HEROES[h.k].s||HEROES[h.k].n[0],i===G.sel?'#fff':'#000');});
+  G.heroes.forEach((h,i)=>{if(!h.out)s+=figure(h.x,h.y,HEROES[h.k].c,h.k,i===G.sel?'#fff':'#0c0a09');});
+  drawLegend(vis);
   $('#board').innerHTML=s;
   $('#qTitle').textContent=G.title;
   const cur=G.heroes[G.sel];
