@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dunkelmeister</title>
+<meta name="claude:search" content="Spielbegleiter fürs Tablet für klassische Dungeon-Brettspiele wie HeroQuest. Erzeugt Abenteuer mit Story, deckt die Karte nach und nach auf, steuert die Monster und liest Texte vor. Dunkle Kerker-Optik.">
+<style>
+:root{--bg:#17151a;--panel:#232027;--line:#3a3540;--ink:#ede6d6;--mute:#a49d90;--gold:#d6a54a;--red:#b8433a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+h1,h2,h3{font-family:Georgia,serif;color:var(--gold);margin:0 0 .5em}
+button,select,input,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:.55em .8em}
+button{cursor:pointer;min-height:44px}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--gold);border-color:var(--gold);color:#1c1408;font-weight:700}
+button.on{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#setup{max-width:760px;margin:0 auto;padding:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.attack{background:var(--panel);border:2px solid var(--gold);border-radius:12px;padding:8px 12px}
+.attack button{min-width:44px}
+.inv{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.inv label{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.inv input{width:72px}
+#importText,#copyText{width:100%}
+textarea{width:100%}
+summary{cursor:pointer;color:var(--gold);padding:6px 0}
+</style>
+<main id="setup">
+  <h1>Dunkelmeister</h1>
+  <p>Die App spielt Zargon. Ihr spielt die Helden.</p>
+  <section class="card">
+    <h3>Helden</h3>
+    <div class="row" id="heroPick"></div>
+  </section>
+  <section class="card">
+    <h3>Geschichte und Stimme</h3>
+    <div class="row">
+      <label>Story <select id="src"><option value="fix">eine der 9 festen</option><option value="ai" disabled>neu von Claude (nicht verfügbar)</option></select></label>
+      <label>Stimme <select id="voiceSel"><option value="buttery">Claude: Buttery</option><option value="airy">Claude: Airy</option><option value="glassy">Claude: Glassy</option><option value="rounded">Claude: Rounded</option><option value="browser">Stimme des Geräts</option></select></label>
+      <button id="voiceTest">Stimme testen</button>
+    </div>
+    <p><input id="wish" style="width:100%" maxlength="300" placeholder="Wunsch für Claude, z. B. verfluchte Mühle, etwas zum Schmunzeln" hidden></p>
+    <details id="iwSetup" hidden>
+      <summary>Inworld verbinden</summary>
+      <div class="row">
+        <input id="iwUrl" type="url" placeholder="https://name.konto.workers.dev" style="flex:1;min-width:220px">
+        <input id="iwCode" type="password" placeholder="Zugangscode">
+        <select id="iwModel"><option value="inworld-tts-2">TTS-2</option><option value="inworld-tts-2-flash">TTS-2 Flash (günstiger)</option></select>
+        <button id="iwConnect">Verbinden</button>
+      </div>
+    </details>
+    <div id="importBox" hidden>
+      <p><textarea id="importText" rows="4" placeholder="Hier die in Claude kopierte Geschichte einfügen"></textarea></p>
+    </div>
+    <small id="voiceInfo"></small>
+  </section>
+  <section class="card">
+    <h3>Abenteuer</h3>
+    <div class="row">
+      <label>Länge <select id="len"><option value="5">kurz</option><option value="8" selected>mittel</option><option value="11">lang</option></select></label>
+      <label>Gegner <select id="fac"><option value="">zufällig</option><option value="untot">Untote</option><option value="gruen">Grünhäute</option><option value="chaos">Zargons Garde</option></select></label>
+      <label>Schwierigkeit <select id="diff"><option value="0.7">leicht</option><option value="1" selected>normal</option><option value="1.35">schwer</option></select></label>
+    </div>
+  </section>
+  <section class="card">
+    <details>
+      <summary>Bestand: Was liegt in eurer Box?</summary>
+      <p>Die Startwerte sind eine Annahme zum Grundspiel. Bitte einmal nachzählen.</p>
+      <h3>Monster</h3><div class="inv" id="invM"></div>
+      <h3>Möbel</h3><div class="inv" id="invF"></div>
+      <h3>Aus Erweiterungen</h3>
+      <div class="row">
+        <input id="cName" placeholder="Monstername">
+        <select id="cTier"><option value="1">schwach</option><option value="2">mittel</option><option value="3">stark</option></select>
+        <select id="cFac"><option value="untot">zu den Untoten</option><option value="gruen">zu den Grünhäuten</option><option value="chaos">zu Zargons Garde</option></select>
+        <button id="cAdd">Hinzufügen</button>
+      </div>
+    </details>
+  </section>
+  <section class="card">
+    <details>
+      <summary>Eigene Ereignisse</summary>
+      <div class="row">
+        <select id="eTrig"><option value="room">beim Betreten eines Raums</option><option value="search">bei der Schatzsuche</option><option value="round">zu Beginn einer Runde</option></select>
+        <label><input type="checkbox" id="eSpawn"> Monster erscheint</label>
+      </div>
+      <p><textarea id="eText" rows="2" placeholder="Eine Fackel erlischt. Aus der Dunkelheit hört ihr ein Flüstern …"></textarea></p>
+      <button id="eAdd">Ereignis speichern</button>
+      <ul id="eList"></ul>
+    </details>
+  </section>
+  <div class="row">
+    <button class="primary" id="gen">Abenteuer erzeugen</button>
+    <button id="resume" hidden>Letztes Spiel fortsetzen</button>
+    <button id="stopGen" hidden>Abbrechen</button>
+  </div>
+  <p id="genStatus" role="status"></p>
+  <div>
+  </div>
+</main>
+
+<style>
+#game{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px;padding:12px;height:100vh;height:100dvh}
+#left{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
+#boardWrap{flex:1;min-height:0}
+#board{width:100%;height:100%;display:block;touch-action:manipulation}
+#side{display:flex;flex-direction:column;gap:10px;min-height:0}
+#log{flex:1;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;min-height:120px}
+#log p{margin:0 0 .8em;padding-bottom:.8em;border-bottom:1px solid var(--line)}
+#log p.alarm{color:#ff9c8f}
+#log p.story{font-family:Georgia,serif;color:var(--gold)}
+@media (max-aspect-ratio:1/1){#game{grid-template-columns:1fr;height:auto}#boardWrap{aspect-ratio:26/19;flex:none}#log{max-height:40vh}}
+</style>
+<main id="game" hidden>
+  <div id="left">
+    <div class="row" id="heroBar"></div>
+    <div id="boardWrap"><svg id="board" viewBox="0 0 520 380" aria-label="Spielbrett"></svg></div>
+    <div class="row" id="ctx"></div>
+  </div>
+  <aside id="side">
+    <h2 id="qTitle"></h2>
+    <div class="row">
+      <button class="primary" id="zargon">Zargon ist am Zug</button>
+      <button id="search">Schätze suchen</button>
+      <button id="traps">Fallen suchen</button>
+    </div>
+    <div id="log" aria-live="polite"></div>
+    <div class="row">
+      <button id="voiceBtn">Vorlesen: an</button>
+      <button id="repeat">Nochmal</button>
+      <button id="storyBtn">Story</button>
+      <span id="soundSlot" style="width:44px;height:44px"></span>
+      <button id="spoiler">Aufbauplan (Spoiler)</button>
+      <button id="quit">Menü</button>
+    </div>
+  </aside>
+</main>
+
+<style>
+#story{max-width:640px;width:calc(100% - 32px);background:var(--panel);color:var(--ink);border:2px solid var(--gold);border-radius:14px;padding:24px;font:18px/1.6 Georgia,serif}
+#story::backdrop{background:rgba(0,0,0,.75)}
+#story .goal{color:var(--gold);font-weight:700}
+</style>
+<dialog id="story">
+  <h2 id="sTitle"></h2>
+  <p id="sIntro"></p>
+  <p class="goal" id="sGoal"></p>
+  <p id="copyBox" hidden><textarea id="copyText" rows="4" readonly></textarea></p>
+  <div class="row"><button id="sCopy" hidden>Geschichte kopieren</button><button id="sRead">Vorlesen</button><button class="primary" id="sStart">Weiter zum Brett</button></div>
+</dialog>
+
+<script>
+'use strict';
+/* ---------- Daten ---------- */
+const W=26,H=19,S=20;
+// Räume nach eurem Brett: [x,y,breite,höhe,farbe], Zählung ab 0 oben links
+const ROOMS=[
+  // oben links
+  [1,1,4,3,'#8a5a38'],[5,1,4,3,'#b8545a'],[9,1,3,5,'#5f9a96'],[1,4,4,5,'#667a8c'],[5,4,4,5,'#8a9c52'],
+  // oben rechts
+  [14,1,3,5,'#97484a'],[17,1,4,4,'#9fb0c0'],[21,1,4,4,'#d99a3c'],[17,5,4,4,'#cf9440'],[21,5,4,4,'#98a258'],
+  // Zentralraum
+  [10,7,6,5,'#7a736a'],
+  // unten links
+  [1,10,4,4,'#b3964e'],[5,10,2,3,'#3f7a5c'],[7,10,2,3,'#74a276'],[1,14,4,4,'#61788c'],[5,13,4,5,'#8e414a'],[9,13,3,5,'#b09f4e'],
+  // unten rechts: der blaue Raum ist L-förmig, der rosa Raum danach belegt sein Eckfeld
+  [17,10,4,4,'#4a73ad'],[14,13,4,5,'#b06c70'],[21,10,4,4,'#b8a04c'],[18,14,3,4,'#8f6c42'],[21,14,4,4,'#6c9450']
+];
+
+// Lebenspunkte und Würfel der Helden führen die Spieler selbst.
+// Idee für später: NPC-Begleiter (h.npc=true), die die App steuert, wenn Spieler fehlen.
+const HEROES={barbar:{n:'Barbar',c:'#c0392b'},zwerg:{n:'Zwerg',s:'Zw',c:'#8a6d3b'},alb:{n:'Alb',c:'#2e8b57'},zauberer:{n:'Zauberer',s:'Za',c:'#3b6fc0'}};
+// Werte bitte mit euren Monsterkarten abgleichen
+const MON={
+  goblin:{n:'Goblin',s:'Go',c:'#6b8e23',move:10,atk:2,def:1,body:1,count:6,tier:1},
+  ork:{n:'Ork',s:'Or',c:'#4f7a28',move:8,atk:3,def:2,body:1,count:8,tier:2},
+  skelett:{n:'Skelett',s:'Sk',c:'#9a9a8a',move:6,atk:2,def:2,body:1,count:4,tier:1},
+  zombie:{n:'Zombie',s:'Zo',c:'#6f8f87',move:5,atk:2,def:3,body:1,count:2,tier:1},
+  mumie:{n:'Mumie',s:'Mu',c:'#b59f6a',move:4,atk:3,def:4,body:2,count:2,tier:2},
+  monstrum:{n:'Fimir / Monstrum',s:'Fi',c:'#7a5c99',move:6,atk:3,def:3,body:2,count:3,tier:2},
+  krieger:{n:'Schreckenskrieger',s:'Kr',c:'#44445a',move:7,atk:4,def:4,body:3,count:3,tier:3},
+  gargoyle:{n:'Gargoyle',s:'Ga',c:'#8b2f2f',move:6,atk:4,def:5,body:3,count:1,tier:3}
+};
+const FUR={
+  tisch:{n:'Tisch',w:3,h:2,count:2,c:'#7a5230',s:'Tisch'},
+  thron:{n:'Thron',w:1,h:1,count:1,c:'#8a6a1f',s:'Th'},
+  schrank:{n:'Schrank',w:3,h:1,count:1,c:'#5d4027',s:'Schrank'},
+  regal:{n:'Bücherregal',w:3,h:1,count:2,c:'#6b4a2b',s:'Regal'},
+  kamin:{n:'Kamin',w:3,h:1,count:1,c:'#7d3b2a',s:'Kamin'},
+  grab:{n:'Grabmal',w:2,h:3,count:1,c:'#6d6d74',s:'Grab'},
+  truhe:{n:'Schatztruhe',w:1,h:1,count:3,c:'#a8761c',s:'Tr'},
+  folter:{n:'Streckbank',w:2,h:3,count:1,c:'#4e3a2c',s:'Bank'},
+  waffen:{n:'Waffenständer',w:3,h:1,count:1,c:'#55616b',s:'Waffen'},
+  labor:{n:'Alchemistentisch',w:3,h:2,count:1,c:'#3f6a5a',s:'Labor'}
+};
+// Welche Monster zusammengehören. Untote und Grünhäute werden nie gemischt.
+const FACTIONS={
+  untot:{n:'Untote',common:['skelett','zombie'],elite:['mumie'],
+    rooms:['Es riecht nach feuchter Erde und altem Grab.','Die Kerzen brennen blau.','In den Wandnischen liegen Knochen, fein säuberlich sortiert.','Euer Atem steht als weißer Nebel in der Luft.','Irgendwo schabt ein Sargdeckel über Stein.','Auf dem Boden liegen vertrocknete Grabblumen.'],
+    events:[{trig:'room',text:'Eine kalte Hand streift eure Schultern. Als ihr euch umdreht, ist dort niemand.'},
+      {trig:'round',text:'Ein Totenglöckchen läutet. Etwas, das längst ruhen sollte, steht wieder auf!',spawn:true}]},
+  gruen:{n:'Grünhäute',common:['goblin','ork'],elite:['monstrum'],
+    rooms:['Es stinkt nach angebranntem Fleisch und nassem Fell.','An die Wand sind krakelige Fratzen geschmiert.','Überall liegen abgenagte Knochen und leere Krüge.','Ein Feuer glimmt noch. Hier hat eben jemand gesessen.','Aus der Ferne dröhnen Trommeln.','Eine rostige Klinge steckt im Türrahmen.'],
+    events:[{trig:'room',text:'Ein gespannter Strick, eine Reihe blecherner Töpfe: Euer Kommen ist nicht länger geheim.'},
+      {trig:'round',text:'Die Trommeln werden schneller. Ein Spähtrupp kehrt zurück!',spawn:true}]},
+  chaos:{n:'Zargons Garde',common:['monstrum','ork'],elite:['krieger'],
+    rooms:['In den Boden ist ein achtzackiger Stern gebrannt.','Schwarze Banner hängen reglos von der Decke.','Die Luft schmeckt nach Eisen.','Die Schatten bewegen sich einen Augenblick später als ihr.','Waffen liegen geordnet bereit, als würde jemand ein Heer erwarten.','Hinter den Mauern flüstert eine Stimme eure Namen.'],
+    events:[{trig:'room',text:'Zargons Stimme hallt durch den Raum: Kehrt um, solange eure Beine euch noch tragen.'},
+      {trig:'round',text:'Ein Runenkreis flammt auf. Die Garde bekommt Verstärkung!',spawn:true}]}
+};
+// Gilt für alle Abenteuer
+const EVENTS=[
+  {trig:'search',text:'Hinter einem losen Stein findet ihr einen Heiltrank. Er heilt 2 Körperpunkte.'},
+  {trig:'search',text:'Ein Knacken, ein Poltern. Ihr habt zu viel Lärm gemacht!',spawn:true},
+  {trig:'search',text:'Ihr findet einen Beutel mit 50 Goldstücken und einen Zettel: Wer das liest, ist schon zu tief unten.'},
+  {trig:'room',text:'Ein Windstoß löscht eure Fackeln. Der nächste Held setzt eine Runde aus.'}
+];
+const ADVENTURES=[
+{f:'untot',title:'Die Glocke von Sankt Veit',boss:{k:'mumie',n:'Abt Morwen'},
+ intro:'Vor hundert Jahren wollte Abt Morwen den Tod besiegen. Er goss eine schwarze Glocke, deren Klang die Verstorbenen weckt. Seine eigenen Mönche mauerten ihn samt Glocke in der Krypta von Sankt Veit ein. Letzte Woche haben Bauarbeiter diese Mauer aufgebrochen. Seitdem läutet es jede Nacht unter dem Dorf Grauweiler, und jeden Morgen sind weitere Gräber leer. Die Küsterin Hedda bittet euch, dem ein Ende zu machen, bevor der ganze Friedhof auf den Beinen ist.',
+ goal:'Steigt in die Krypta hinab und besiegt Abt Morwen, damit die Glocke verstummt.',
+ clues:['An der Wand steht in zittriger Schrift: Jede Nacht ein Schlag mehr. Bald steht auch der Letzte auf.','Ihr findet das Tagebuch eines Mönchs. Der letzte Eintrag: Wir mauern ihn heute ein. Er lächelt dabei.','Ein Seil führt durch ein Loch in der Decke nach unten, nicht nach oben. Die Glocke hängt unter euch.'],
+ finale:'Vor euch hängt die schwarze Glocke. Darunter steht Abt Morwen, in modrige Binden gewickelt, das Seil in der Hand. Ihr kommt gerade rechtzeitig zur Messe, sagt er.',
+ outro:'Morwen zerfällt zu Staub und die Glocke bekommt einen Riss. Als ihr ans Tageslicht steigt, ist es in Grauweiler zum ersten Mal seit einer Woche still.',
+ event:{trig:'round',text:'DONG. Die Glocke unter euren Füßen schlägt, und ein weiteres Grab gibt seinen Bewohner frei.',spawn:true}},
+{f:'untot',title:'Der Eid der Grenzwacht',boss:{k:'krieger',n:'Hauptmann Aldric'},
+ intro:'Vor zweihundert Jahren schwor die Grenzwacht, die Feste Dornfels zu halten, bis der König sie entlässt. Die versprochene Verstärkung kam nie, und die Männer starben auf ihren Posten. Dann blies vor einer Woche ein Händler zum Spaß das alte Alarmhorn. Seitdem stehen die Toten wieder Wache und greifen jeden auf der Passstraße an. Der Herold des Königs gibt euch das versiegelte Entlassungsschreiben mit. Doch Hauptmann Aldric nimmt es nur von jemandem an, der ihn im Kampf bezwungen hat.',
+ goal:'Findet Hauptmann Aldric, besiegt ihn und erlöst die Wacht von ihrem Eid.',
+ clues:['Auf einer Wachtafel sind Namen durchgestrichen. Hinter jedem steht: noch im Dienst.','Ein nie abgeschickter Brief: Der König wird kommen. Er hat es versprochen.','Ihr hört eine heisere Stimme den Appell verlesen. Jemand antwortet auf jeden Namen.'],
+ finale:'Hauptmann Aldric steht in voller Rüstung vor dem zerschlissenen Banner. Keinen Schritt weiter, sagt er. Wir haben es geschworen.',
+ outro:'Aldric sinkt auf ein Knie und nimmt das Schreiben entgegen. Er liest es lange. Dann salutiert er, und überall in der Feste fallen leere Rüstungen zu Boden.',
+ event:{trig:'room',text:'Ein Hornsignal ertönt. Alle Wachen sind nun gewarnt: Der erste Held, der angegriffen wird, hat einen Verteidigungswürfel weniger.'}},
+{f:'untot',title:'Die Sammlerin der Namen',boss:{k:'mumie',n:'Die Schreiberin Neferet'},
+ intro:'Grabräuber haben unter der Stadt Aschfurt die Schreiberin Neferet geweckt. Um wieder ganz lebendig zu werden, muss sie ihr Buch mit den Namen anderer Menschen füllen. Wer in dem Buch steht, vergisst, wer er ist, und wandert nachts zu ihr in die Katakomben. Der Archivar Quirin, der seinen Namen vorsorglich auf den Arm geschrieben hat, warnt euch: Es sind nur noch wenige Seiten frei.',
+ goal:'Besiegt Neferet und schließt das Buch der Namen, bevor die letzte Seite voll ist.',
+ clues:['An den Wänden stehen Hunderte Namen in frischer Tinte. Einer davon kommt euch bekannt vor.','Ein Wanderer sitzt in der Ecke. Er weiß nur noch, dass sie sehr höflich gefragt hat.','Ihr hört das Kratzen einer Feder. Es wird schneller, je näher ihr kommt.'],
+ finale:'Neferet blickt von ihrem Buch auf. Vier neue Namen, flüstert sie und taucht die Feder ein. Wie schön. Buchstabiert sie mir.',
+ outro:'Das Buch fällt zu, und tausende Namen kehren flüsternd zu ihren Besitzern zurück. Quirin wischt sich erleichtert den Arm sauber.',
+ event:{trig:'round',text:'Eine Feder kratzt. Eine Runde lang darf niemand einen Heldennamen aussprechen. Wer es doch tut, dessen Held setzt aus.'}},
+{f:'gruen',title:'Das große Festmahl',boss:{k:'monstrum',n:'Schlundmeister Gorr'},
+ intro:'Beim Erntefest in Haselbach verschwanden über Nacht alle Vorräte, zwölf Schweine und leider auch der Koch Bertram. Die Spur aus angebissenen Äpfeln führt in die alten Weinkeller. Dort richtet Schlundmeister Gorr ein Festmahl für alle Stämme der Umgebung aus. Bertram soll kochen. Gelingt das Essen nicht, steht er selbst auf der Speisekarte, und gelingt es, haben die Stämme genug Kraft für einen Krieg.',
+ goal:'Befreit den Koch Bertram und beendet das Festmahl, indem ihr Gorr besiegt.',
+ clues:['Ihr findet eine Kochmütze und einen mit Soße geschriebenen Hilferuf.','Ein betrunkener Goblin murmelt, dass es erst Nachtisch gibt, wenn alle Häuptlinge da sind.','Es duftet plötzlich erstaunlich gut. Bertram gibt sich offenbar Mühe.'],
+ finale:'An der langen Tafel thront Gorr mit einem Kessel als Teller. Ungeladene Gäste, grunzt er erfreut. Zweiter Gang!',
+ outro:'Gorr kippt rücklings in die Suppe. Bertram kriecht unter dem Tisch hervor und verspricht euch lebenslang freies Essen.',
+ event:{trig:'search',text:'Ihr findet Bertrams Notfallpastete. Jeder Held im Raum heilt 1 Körperpunkt.'}},
+{f:'gruen',title:'Die gestohlene Brücke',boss:{k:'ork',n:'Zollkönig Razgash'},
+ intro:'Die Zwergenbrücke über die Schwarzklamm ist verschwunden. Sie ist nicht eingestürzt, sondern in einer einzigen Nacht Stein für Stein abgebaut worden. An ihrer Stelle steht ein Schild: Neue Brücke bald, Zoll schon jetzt. Dahinter steckt Razgash, der sich selbst zum Zollkönig ernannt hat. Die meisten Steine kann der Brückenmeister Thrain neu behauen, nicht aber den Schlussstein mit der alten Rune, ohne die kein Bogen über diese Klamm hält.',
+ goal:'Dringt in Razgashs Bau ein, besiegt den Zollkönig und holt den Schlussstein zurück.',
+ clues:['Nummerierte Brückensteine liegen herum. Jemand hat versucht, sie zu sortieren, und kann offenbar nicht zählen.','Eine Liste an der Wand: Zoll für Zwerge drei Münzen, für Helden alles.','Zwei Goblins streiten darüber, wer den runden Stein poliert hat. Der König sitzt darauf.'],
+ finale:'Razgash thront auf dem Schlussstein, eine verbeulte Krone auf dem Kopf. Zoll, brüllt er und hebt die Axt.',
+ outro:'Die Krone scheppert über den Boden. Thrain streicht zärtlich über den Schlussstein und beginnt sofort, über die Reparaturkosten zu klagen.',
+ event:{trig:'room',text:'Ein Goblin verlangt Zoll. Zahlt ein Held 25 Goldstücke, passiert nichts. Sonst setzt er eine Runde aus.'}},
+{f:'gruen',title:'Rauch über dem Grünwald',boss:{k:'monstrum',n:'Kriegsschamane Ukk'},
+ intro:'Aus den Höhlen unter dem Grünwald steigt giftgrüner Rauch, und das Wild flieht. Die Waldläuferin Ysa hat beobachtet, wie zwei verfeindete Stämme hineingingen und als ein Heer wieder herauskamen. Der Schamane Ukk braut einen Sud, der jede alte Fehde vergessen lässt und seine Trinker blind folgen lässt. Bei Neumond, in drei Tagen, sollen alle trinken und über die Dörfer herfallen.',
+ goal:'Findet Ukks Kessel und besiegt den Schamanen, bevor sich die Horde sammelt.',
+ clues:['Zwei Stammeszeichen sind übereinandergemalt. Das untere wurde wütend durchgestrichen.','Eine Schale mit grünem Sud. Allein vom Geruch wollt ihr jemanden umarmen oder schlagen.','Das Blubbern des Kessels ist jetzt deutlich zu hören.'],
+ finale:'Ukk rührt in einem mannshohen Kessel. Alle Freunde, kichert er. Nur ihr nicht.',
+ outro:'Der Kessel kippt, der Rauch verweht. Draußen erinnern sich die Stämme wieder daran, dass sie einander nicht ausstehen können, und ziehen streitend ab.',
+ event:{trig:'round',text:'Eine grüne Rauchschwade zieht durch den Gang. Jeder Held würfelt einen Würfel: Bei schwarzem Schild bewegt er sich nächste Runde nicht.'}},
+{f:'chaos',title:'Das Siegel der sieben Türen',boss:{k:'gargoyle',n:'Der steinerne Wächter Vharok'},
+ intro:'Mentor selbst hat euch gerufen. Unter dem Berg Karak liegt eine Pforte, hinter der seit tausend Jahren ein Heer von Zargons Dienern gefangen ist. Sieben Siegel hielten sie verschlossen, sechs sind bereits zerbrochen. Zargons Garde schützt nun die Magier, die am letzten arbeiten. Der steinerne Wächter Vharok wurde einst geschaffen, um die Pforte zu verteidigen, doch ein dunkler Zauber hat ihn auf die andere Seite gezogen.',
+ goal:'Zerschlagt den Wächter Vharok und rettet das siebte Siegel.',
+ clues:['Ihr findet die Bruchstücke eines Siegels. Sie sind noch warm.','Ein Befehl in Zargons Schrift: Der Stein schläft nicht mehr. Stört ihn nicht.','Der Boden bebt in langsamen Stößen. Oder sind das Schritte?'],
+ finale:'Was ihr für eine Statue hieltet, öffnet die Augen. Vharok breitet die Schwingen vor dem letzten glühenden Siegel aus.',
+ outro:'Vharok zerbirst in tausend Splitter. Das siebte Siegel leuchtet ruhig weiter. Mentor atmet auf, vorerst.',
+ event:{trig:'room',text:'Ein Siegel knackt hörbar. Eine dunkle Welle erfasst euch: In der nächsten Runde zieht jeder Held 2 Felder weniger.'}},
+{f:'chaos',title:'Der Ritter ohne Wappen',boss:{k:'krieger',n:'Ser Malgrim'},
+ intro:'Ser Malgrim war der beste Ritter des Königs, bis er in einer Nacht sein Wappen verbrannte und mit dem Kriegsplan der Grenzfestungen verschwand. Er hat sich in einem verlassenen Außenposten verschanzt und wartet auf Zargons Boten. Seine Schwester, die Richterin Elin, bittet euch, den Plan zu holen. Über ihren Bruder sagt sie nur: Er wird nicht mitkommen.',
+ goal:'Besiegt Ser Malgrim und sichert den Kriegsplan, bevor der Bote eintrifft.',
+ clues:['Im Kamin liegt ein halb verbranntes Wappen.','Ein angefangener Brief an Elin: Du würdest es verstehen, wenn du gesehen hättest, was ich sah.','Frische Hufspuren: Der Bote ist nicht mehr weit.'],
+ finale:'Malgrim steht am Kartentisch und sieht nicht auf. Der König hat uns belogen, sagt er. Dann zieht er sein Schwert.',
+ outro:'Malgrim reicht euch mit letzter Kraft die Karte. Darunter liegt ein zweites Blatt mit dem Siegel des Königs. Das ist eine Geschichte für ein anderes Mal.',
+ event:{trig:'round',text:'Hufschlag über euch. Der Bote ist fast da und hat eine Eskorte vorausgeschickt!',spawn:true}},
+{f:'chaos',title:'Die Schmiede der schwarzen Klinge',boss:{k:'gargoyle',n:'Schmiedeherr Azghul'},
+ intro:'In den Dörfern am Aschepass brennen die Herdfeuer, geben aber keine Wärme mehr. Der Schmiedeherr Azghul saugt sie ab, um tief im Fels eine Klinge für Zargon zu schmieden, die jede Rüstung durchschlägt. Die Zwergin Brunna, deren Amboss er dafür gestohlen hat, kennt die Schwachstelle: Solange die Klinge nicht abgeschreckt ist, lässt sie sich zerbrechen. Der Winter steht vor der Tür, und die Zeit läuft.',
+ goal:'Erreicht die Schmiede, besiegt Azghul und zerstört die Klinge.',
+ clues:['Euer Atem gefriert, doch die Wände sind heiß.','Ein Haufen misslungener Klingen. Manche wimmern leise.','Hammerschläge, immer drei, dann Stille.'],
+ finale:'Azghul hebt den Hammer über die glühende Klinge. Noch ein Schlag, faucht er, und ihr seid die ersten, die sie kosten.',
+ outro:'Die Klinge zerspringt, und die Wärme schießt zurück in die Täler. Brunna holt ihren Amboss und zählt misstrauisch die Kratzer.',
+ event:{trig:'room',text:'Ein Schwall Glut schießt aus dem Boden. Der vorderste Held würfelt einen Kampfwürfel und verliert bei einem Totenkopf 1 Körperpunkt.'}}
+];
+
+/* ---------- Helfer ---------- */
+const $=s=>document.querySelector(s);
+const rnd=n=>Math.floor(Math.random()*n);
+const pick=a=>a[rnd(a.length)];
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;};
+const K=(x,y)=>x+','+y;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const store={get(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+// Gebiet eines Felds: Raumindex oder -1 für Gang
+const AREA=[];
+for(let y=0;y<H;y++){AREA.push(Array(W).fill(-1));}
+ROOMS.forEach(([x,y,w,h],i)=>{for(let b=y;b<y+h;b++)for(let a=x;a<x+w;a++)AREA[b][a]=i;});
+// alle Felder eines Raums (auch bei L-Form)
+const cellsOf=r=>{const a=[];AREA.forEach((row,y)=>row.forEach((v,x)=>{if(v===r)a.push([x,y]);}));return a;};
+const inB=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
+const N4=[[1,0],[-1,0],[0,1],[0,-1]];
+const edge=(a,b,c,d)=>[K(a,b),K(c,d)].sort().join('|');
+
+/* ---------- Setup ---------- */
+let cfg=store.get('dm_cfg')||{heroes:['barbar','zwerg','alb','zauberer'],m:{},f:{},custom:[],events:[]};
+let G=null,voiceOn=true,lastText='';
+
+function renderSetup(){
+  $('#heroPick').innerHTML=Object.entries(HEROES).map(([k,h])=>`<button data-h="${k}" class="${cfg.heroes.includes(k)?'on':''}">${h.n}</button>`).join('');
+  const inv=(list,store_,extra=[])=>Object.entries(list).map(([k,v])=>`<label>${v.n}<input type="number" min="0" max="40" data-k="${k}" value="${store_[k]??v.count}"></label>`).join('')+extra.join('');
+  $('#invM').innerHTML=inv(MON,cfg.m,cfg.custom.map((c,i)=>`<label>${esc(c.n)}<input type="number" min="0" max="40" data-c="${i}" value="${c.count}"></label>`));
+  $('#invF').innerHTML=inv(FUR,cfg.f);
+  $('#eList').innerHTML=cfg.events.map((e,i)=>`<li>${esc(e.text)} <button data-del="${i}">Löschen</button></li>`).join('');
+  $('#resume').hidden=!store.get('dm_game4');
+}
+const saveCfg=()=>store.set('dm_cfg',cfg);
+$('#heroPick').onclick=e=>{const k=e.target.dataset.h;if(!k)return;cfg.heroes=cfg.heroes.includes(k)?cfg.heroes.filter(x=>x!==k):[...cfg.heroes,k];saveCfg();renderSetup();};
+$('#invM').onchange=e=>{const t=e.target,v=Math.max(0,+t.value||0);if(t.dataset.c!==undefined)cfg.custom[t.dataset.c].count=v;else cfg.m[t.dataset.k]=v;saveCfg();};
+$('#invF').onchange=e=>{cfg.f[e.target.dataset.k]=Math.max(0,+e.target.value||0);saveCfg();};
+$('#cAdd').onclick=()=>{const n=$('#cName').value.trim();if(!n)return;cfg.custom.push({n,tier:+$('#cTier').value,f:$('#cFac').value,count:2});$('#cName').value='';saveCfg();renderSetup();};
+$('#eAdd').onclick=()=>{const text=$('#eText').value.trim();if(!text)return;cfg.events.push({trig:$('#eTrig').value,text,spawn:$('#eSpawn').checked,own:true});$('#eText').value='';saveCfg();renderSetup();};
+$('#eList').onclick=e=>{const i=e.target.dataset.del;if(i===undefined)return;cfg.events.splice(+i,1);saveCfg();renderSetup();};
+
+function monsterTypes(){
+  const t={};
+  for(const k in MON)t[k]={...MON[k],count:cfg.m[k]??MON[k].count};
+  const base={1:MON.goblin,2:MON.ork,3:MON.krieger};
+  cfg.custom.forEach((c,i)=>t['c'+i]={...base[c.tier],n:c.n,s:c.n.slice(0,2),c:'#9b4d73',tier:c.tier,f:c.f||'chaos',count:c.count});
+  return t;
+}
+
+/* ---------- Generator ---------- */
+function generate(custom){
+  const types=monsterTypes();
+  const want=+$('#len').value,diff=+$('#diff').value;
+  const ids=shuffle(ROOMS.map((r,i)=>i));
+  const used=ids.slice(0,want);
+  const mid=i=>[ROOMS[i][0]+ROOMS[i][2]/2,ROOMS[i][1]+ROOMS[i][3]/2];
+  const start=used[0];
+  const dist=i=>Math.abs(mid(i)[0]-mid(start)[0])+Math.abs(mid(i)[1]-mid(start)[1]);
+  // Endraum: der am weitesten entfernte Raum mit genug Platz
+  const far=used.slice(1).sort((a,b)=>dist(b)-dist(a));
+  const goal=far.find(i=>cellsOf(i).length>=12)??far[0];
+  const g={used,start,goal,doors:{},furn:[],mons:[],traps:{},open:{},seen:{},rooms:{},searched:{},heroes:[],round:1,types,sel:0,done:false,won:false};
+
+  // Jeder genutzte Raum bekommt eine Tür zum Gang, damit alles erreichbar ist
+  for(const r of used){
+    const opts=[];
+    for(const [a,b] of cellsOf(r))for(const [dx,dy] of N4){
+      const c=a+dx,d=b+dy;
+      if(inB(c,d)&&AREA[d][c]===-1)opts.push({in:[a,b],out:[c,d],room:r});
+    }
+    const door=pick(opts);
+    g.doors[edge(...door.in,...door.out)]=door;
+  }
+  const doorTiles=new Set(Object.values(g.doors).map(d=>K(...d.in)));
+  const taken=new Set();
+
+  const connected=(r,extra)=>{
+    const free=cellsOf(r).map(c=>K(...c)).filter(k=>!taken.has(k)&&!extra.has(k));
+    if(free.length<3)return false;
+    const seen=new Set([free[0]]),q=[free[0]],set=new Set(free);
+    while(q.length){const [a,b]=q.pop().split(',').map(Number);for(const [dx,dy] of N4){const k=K(a+dx,b+dy);if(set.has(k)&&!seen.has(k)){seen.add(k);q.push(k);}}}
+    return seen.size===free.length;
+  };
+
+  // Möbel an die Wände stellen
+  const pool=[];
+  for(const k in FUR)for(let i=0;i<(cfg.f[k]??FUR[k].count);i++)pool.push(k);
+  shuffle(pool);
+  const furnRooms=used.filter(r=>r!==start);
+  pool.forEach((k,n)=>{
+    const r=furnRooms[n%furnRooms.length];
+    if(!furnRooms.length||g.furn.filter(f=>f.room===r).length>=3)return;
+    const [x,y,w,h]=ROOMS[r],spots=[];
+    for(const [fw,fh] of [[FUR[k].w,FUR[k].h],[FUR[k].h,FUR[k].w]])
+      for(let b=y;b+fh<=y+h;b++)for(let a=x;a+fw<=x+w;a++){
+        if(a!==x&&b!==y&&a+fw!==x+w&&b+fh!==y+h)continue;
+        const cells=new Set();
+        for(let j=b;j<b+fh;j++)for(let i=a;i<a+fw;i++)cells.add(K(i,j));
+        if([...cells].some(c=>{const [i,j]=c.split(',').map(Number);return AREA[j][i]!==r||taken.has(c)||doorTiles.has(c);}))continue;
+        if(connected(r,cells))spots.push({k,room:r,x:a,y:b,w:fw,h:fh,cells:[...cells]});
+      }
+    if(spots.length){const f=pick(spots);g.furn.push(f);f.cells.forEach(c=>taken.add(c));}
+  });
+
+  const freeIn=r=>shuffle(cellsOf(r).filter(c=>!taken.has(K(...c))));
+
+  // Helden im Startraum
+  const spots=freeIn(start);
+  g.heroes=cfg.heroes.map((k,i)=>({k,x:spots[i][0],y:spots[i][1],out:false}));
+  g.stairs=spots[0];
+
+  // Abenteuer wählen: gewünschte Gegner, möglichst nicht das zuletzt gespielte
+  const wanted=$('#fac').value;
+  const hasFigs=a=>[...FACTIONS[a.f].common,...FACTIONS[a.f].elite].some(k=>types[k].count>0);
+  let list=ADVENTURES.filter(a=>(!wanted||a.f===wanted)&&hasFigs(a));
+  if(!list.length)list=ADVENTURES.filter(hasFigs);
+  if(!list.length)list=ADVENTURES;
+  const last=store.get('dm_last');
+  const adv=custom||pick(list.length>1?list.filter(a=>a.title!==last):list);
+  if(!custom)store.set('dm_last',adv.title);
+  const fac=FACTIONS[adv.f];
+  const own=tier=>Object.keys(types).filter(k=>types[k].f===adv.f&&(tier===3?types[k].tier===3:types[k].tier<3));
+  const common=[...fac.common,...own(1)].filter(k=>types[k].count>0);
+  const elite=[...fac.elite,...own(3)].filter(k=>types[k].count>0);
+  const all=[...common,...elite];
+
+  let id=1;
+  const place=(k,r,extra)=>{
+    const f=freeIn(r).find(([a,b])=>!doorTiles.has(K(a,b))&&!g.mons.some(m=>m.x===a&&m.y===b));
+    if(k&&f)g.mons.push({id:id++,k,x:f[0],y:f[1],room:r,body:types[k].body,...extra});
+  };
+  // Pro Raum nie mehr Figuren einer Art, als in der Box liegen
+  const fits=(k,r)=>g.mons.filter(m=>m.room===r&&m.k===k).length<types[k].count;
+  const scale=diff*Math.max(1,cfg.heroes.length)/4;
+  const bossKind=types[adv.boss.k].count>0?adv.boss.k:(elite[0]||common[0]);
+  place(bossKind,goal,{boss:true,name:adv.boss.n});
+  for(const r of used){
+    if(r===start)continue;
+    // Jeder Raum hat eine Hauptart, damit Gruppen stimmig wirken
+    const main=pick(common.length?common:elite);
+    const n=Math.max(1,Math.round((1+rnd(3))*scale));
+    for(let i=0;i<n;i++){
+      let k=main;
+      if(elite.length&&((r===goal&&i===0)||Math.random()<.18*diff))k=pick(elite);
+      else if(common.length&&Math.random()<.25)k=pick(common);
+      if(!fits(k,r))k=all.find(x=>fits(x,r));
+      place(k,r);
+    }
+  }
+  g.pool=all;
+
+  // Verborgene Fallen im Gang
+  const corr=[];
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(AREA[y][x]===-1&&!Object.values(g.doors).some(d=>d.out[0]===x&&d.out[1]===y))corr.push(K(x,y));
+  shuffle(corr).slice(0,Math.round(want*diff)).forEach(k=>g.traps[k]={type:pick(['Fallgrube','Speerfalle','Steinschlag']),found:false});
+
+  g.title=adv.title;
+  g.source=custom||null; // zum Kopieren in die Web-Version
+  g.adv={f:adv.f,intro:adv.intro,goal:adv.goal,clues:adv.clues,finale:adv.finale,outro:adv.outro,boss:adv.boss.n};
+  g.clue=0;g.opened=0;g.flavor=shuffle([...(adv.rooms||fac.rooms)]);
+  // KI-Abenteuer bringen ihre eigenen Ereignisse mit, dazu nur neutrale Schatzfunde
+  g.events=[...shuffle(cfg.events.slice()),...(custom?[...adv.events,...shuffle(EVENTS.filter(e=>e.trig==='search'))]:[adv.event,...shuffle([...fac.events,...EVENTS])])];
+  return g;
+}
+
+/* ---------- Erzähler ---------- */
+// Beides gibt es nur in der veröffentlichten Claude-Seite, sonst greift der Ersatz
+let askClaude=null,claudeVoice=null;
+const voiceInfo=t=>{$('#voiceInfo').textContent=t;};
+if(window.claude?.use){
+  claude.use('sample').then(f=>{
+    if(!f)return;
+    askClaude=f;
+    const o=$('#src').options[1];o.disabled=false;o.textContent='neu von Claude';
+  });
+  claude.use('tts').then(t=>{
+    if(!t){voiceInfo('Claude-Stimmen sind hier nicht verfügbar. Es liest die Stimme des Geräts.');return;}
+    claudeVoice=t;
+    t.soundButton?.($('#soundSlot')).catch(()=>{});
+  });
+}
+
+/* ---------- Web-Version: Inworld, Piper als Reserve ---------- */
+const WEB=!window.claude;
+const PIPER_VOICES={'piper:thorsten/medium/de_DE-thorsten-medium':'Piper: Thorsten','piper:kerstin/low/de_DE-kerstin-low':'Piper: Kerstin'};
+// Dieselben Schlüssel wie auf der Testseite: gleiche github.io-Adresse, also schon ausgefüllt
+const pref=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||'';localStorage.setItem(k,v);}catch(e){return '';}};
+let actx=null,speakRun=0,playing=[];
+function unlockAudio(){
+  actx??=new (window.AudioContext||window.webkitAudioContext)();
+  if(actx.state!=='running')actx.resume();
+}
+async function iwApi(path,body){
+  const res=await fetch($('#iwUrl').value.trim().replace(/\/+$/,'')+path,{
+    method:body?'POST':'GET',
+    headers:{'X-App-Code':$('#iwCode').value,...(body&&{'Content-Type':'application/json'})},
+    body:body&&JSON.stringify(body)
+  });
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(`${res.status} ${data.message||''}`);
+  return data;
+}
+function voiceOptions(list){
+  const sel=$('#voiceSel'),want=pref('dm_voice')||(pref('iw_voice')&&'iw:'+pref('iw_voice'));
+  sel.replaceChildren(
+    ...list.map(v=>new Option('Inworld: '+(v.displayName||v.voiceId),'iw:'+v.voiceId)),
+    ...Object.entries(PIPER_VOICES).map(([k,n])=>new Option(n,k)),
+    new Option('Stimme des Geräts','browser'));
+  if([...sel.options].some(o=>o.value===want))sel.value=want;
+}
+async function iwConnect(){
+  try{
+    voiceInfo('Verbinde mit Inworld …');
+    const {voices=[]}=await iwApi('/voices');
+    voiceOptions(voices);
+    $('#iwSetup').open=false;
+    voiceInfo(`Inworld verbunden (${voices.length} Stimmen). Piper springt ein, falls es hakt.`);
+  }catch(e){
+    $('#iwSetup').open=true;
+    voiceInfo('Inworld nicht erreichbar ('+e.message+'). Piper liest.');
+  }
+}
+async function iwAudio(text,voiceId){
+  const modelId=$('#iwModel').value;
+  const key=location.origin+'/audio/'+encodeURIComponent([voiceId,modelId,text].join('|'));
+  const cache=await caches.open('inworld-v1').catch(()=>null);
+  let b64=await (await cache?.match(key))?.text();
+  if(!b64){
+    b64=(await iwApi('/tts',{text,voiceId,modelId})).audioContent;
+    if(!b64)throw new Error('keine Audiodaten');
+    await cache?.put(key,new Response(b64)).catch(()=>{});
+  }
+  return actx.decodeAudioData(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)).buffer);
+}
+
+const P_VOICES='https://huggingface.co/diffusionstudio/piper-voices/resolve/main/de/de_DE/';
+const P_WASM='https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize';
+const P_ORT='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/';
+let ortReady=null,phonemizer=null,pWasm=null,pData=null,piperQueue=Promise.resolve();
+const piperVoices={};
+async function pLoad(url){
+  const cache=await caches.open('piper-v1').catch(()=>null);
+  const hit=await cache?.match(url);
+  if(hit)return hit.blob();
+  voiceInfo('Piper lädt einmalig die Stimme herunter …');
+  const res=await fetch(url);
+  if(!res.ok)throw new Error('Download fehlgeschlagen ('+res.status+')');
+  const blob=await res.blob();
+  await cache?.put(url,new Response(blob)).catch(()=>{});
+  return blob;
+}
+async function piperSynth(text,path){
+  ortReady??=new Promise((ok,fail)=>{
+    const el=document.createElement('script');
+    el.src=P_ORT+'ort.min.js';el.onload=ok;
+    el.onerror=()=>{ortReady=null;fail(new Error('Piper nicht erreichbar'));};
+    document.head.append(el);
+  });
+  await ortReady;
+  ort.env.wasm.wasmPaths=P_ORT;
+  if(!piperVoices[path]){
+    const config=JSON.parse(await (await pLoad(P_VOICES+path+'.onnx.json')).text());
+    const model=await pLoad(P_VOICES+path+'.onnx');
+    piperVoices[path]={config,session:await ort.InferenceSession.create(await model.arrayBuffer())};
+  }
+  const {config,session}=piperVoices[path];
+  phonemizer??=await import('https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1.0.3/dist/piper-DeOu3H9E.js');
+  pWasm??=URL.createObjectURL(new Blob([await pLoad(P_WASM+'.wasm')],{type:'application/wasm'}));
+  pData??=URL.createObjectURL(await pLoad(P_WASM+'.data'));
+  if($('#voiceInfo').textContent.startsWith('Piper lädt'))voiceInfo('Piper ist bereit.');
+  const ids=await new Promise((ok,fail)=>{
+    phonemizer.createPiperPhonemize({
+      print:line=>ok(JSON.parse(line).phoneme_ids),
+      printErr:m=>fail(new Error(m)),
+      locateFile:f=>f.endsWith('.wasm')?pWasm:f.endsWith('.data')?pData:f
+    }).then(m=>m.callMain(['-l',config.espeak.voice,'--input',JSON.stringify([{text}]),'--espeak_data','/espeak-ng-data'])).catch(fail);
+  });
+  const inf=config.inference;
+  const {output}=await session.run({
+    input:new ort.Tensor('int64',BigInt64Array.from(ids,BigInt),[1,ids.length]),
+    input_lengths:new ort.Tensor('int64',BigInt64Array.from([BigInt(ids.length)]),[1]),
+    scales:new ort.Tensor('float32',Float32Array.from([inf.noise_scale,inf.length_scale*1.1,inf.noise_w]),[3])
+  });
+  const buf=actx.createBuffer(1,output.data.length,config.audio.sample_rate);
+  buf.copyToChannel(Float32Array.from(output.data),0);
+  return buf;
+}
+// Immer nur eine Berechnung gleichzeitig
+const piperAudio=(text,path)=>piperQueue=piperQueue.catch(()=>{}).then(()=>piperSynth(text,path));
+
+function warn(t){
+  voiceInfo(t);
+  if(G&&!$('#game').hidden){G.log.push({t,cls:'alarm'});draw();}
+}
+// Reihenfolge: Inworld, dann Piper, dann Gerätestimme
+async function speakWeb(t,choice){
+  const me=speakRun;
+  unlockAudio();
+  let mode=choice.slice(0,choice.indexOf(':')),at=0;
+  const parts=chunks(t,500);
+  for(let i=0;i<parts.length;i++){
+    let buf;
+    try{
+      buf=mode==='iw'?await iwAudio(parts[i].slice(0,2000),choice.slice(3))
+        :await piperAudio(parts[i],mode==='piper'&&choice.startsWith('piper:')?choice.slice(6):Object.keys(PIPER_VOICES)[0].slice(6));
+    }catch(e){
+      if(me!==speakRun)return;
+      console.error(e);
+      if(mode==='iw'){mode='piper';warn('Inworld ging nicht ('+e.message+'). Piper liest weiter.');i--;continue;}
+      warn('Piper ging nicht. Es liest die Stimme des Geräts.');
+      deviceSpeak(parts.slice(i).join(' '));return;
+    }
+    if(me!==speakRun)return;
+    const src=actx.createBufferSource();
+    src.buffer=buf;src.connect(actx.destination);
+    at=Math.max(at,actx.currentTime+.05);
+    src.start(at);at+=buf.duration+.2;
+    playing.push(src);
+    src.onended=()=>{playing=playing.filter(x=>x!==src);};
+  }
+}
+
+function stopSpeak(){
+  speakRun++;
+  playing.forEach(x=>{try{x.stop();}catch(e){}});playing=[];
+  claudeVoice?.stop().catch(()=>{});
+  window.speechSynthesis?.cancel();
+}
+// Text in Stücke teilen, die an Satzenden brechen
+function chunks(t,max){
+  const out=[''];
+  for(const part of t.match(/[^.!?]+[.!?]*/g)||[t]){
+    if(out[out.length-1].length+part.length>max&&out[out.length-1])out.push('');
+    out[out.length-1]+=part;
+  }
+  return out.map(x=>x.trim()).filter(Boolean);
+}
+function speak(t){
+  lastText=t;
+  stopSpeak();
+  if(!voiceOn)return;
+  const choice=$('#voiceSel').value;
+  if(WEB&&choice!=='browser'){speakWeb(t,choice);return;}
+  if(claudeVoice&&choice!=='browser'){
+    claudeVoice.speak(chunks(t,1500).slice(0,100).map(text=>({text,voice:choice})),{language:'de',rate:.95}).catch(e=>{
+      if(e.code==='stopped')return;
+      const why={not_granted:'Vorlesen ist für diese Seite ausgeschaltet (Berechtigungen der Seite).',rate_limited:'Das Vorlese-Kontingent ist gerade erschöpft.',no_gesture:'Bitte noch einmal auf „Nochmal“ tippen.'}[e.code]||'Die Claude-Stimme ist gerade nicht erreichbar.';
+      voiceInfo(why);
+      if(G&&!$('#game').hidden){G.log.push({t:why,cls:'alarm'});draw();}
+    });
+    return;
+  }
+  deviceSpeak(t);
+}
+function deviceSpeak(t){
+  if(!('speechSynthesis' in window))return;
+  const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith('de'));
+  for(const part of chunks(t,160)){
+    const u=new SpeechSynthesisUtterance(part);
+    u.lang='de-DE';u.rate=.92;u.pitch=.85;
+    if(v)u.voice=v;
+    speechSynthesis.speak(u);
+  }
+}
+$('#voiceTest').onclick=()=>speak('Tretet näher, Helden. Zargon hat euch bereits erwartet.');
+
+/* ---------- Claude schreibt das Abenteuer ---------- */
+const BOSSES={untot:['mumie','krieger'],gruen:['monstrum','ork'],chaos:['gargoyle','krieger']};
+async function writeAdventure(signal){
+  const types=monsterTypes();
+  const has=f=>[...FACTIONS[f].common,...FACTIONS[f].elite].some(k=>types[k].count>0);
+  const f=$('#fac').value||pick(Object.keys(FACTIONS).filter(has));
+  if(!f)throw {code:'no_figures'};
+  const figs=[...FACTIONS[f].common,...FACTIONS[f].elite].filter(k=>types[k].count>0).map(k=>types[k].n);
+  let bosses=BOSSES[f].filter(k=>types[k].count>0);
+  if(!bosses.length)bosses=[...FACTIONS[f].elite,...FACTIONS[f].common].filter(k=>types[k].count>0);
+  const wish=$('#wish').value.trim();
+  const data=await askClaude.json(`Du schreibst ein kurzes, in sich schlüssiges Abenteuer für ein Fantasy-Brettspiel im Stil klassischer Dungeon-Spiele. Alles auf Deutsch, in gutem, natürlichem Erzählton, zum Vorlesen am Tisch. Eigene Ideen, keine Texte aus bestehenden Spielen.
+
+Gegner: ${FACTIONS[f].n} (Figuren: ${figs.join(', ')}). Keine anderen Gegnerarten erwähnen.
+Endgegner: eine benannte Figur, dargestellt durch eine dieser Figuren: ${bosses.map(k=>k+' = '+types[k].n).join(', ')}.
+Helden: ${cfg.heroes.map(k=>HEROES[k].n).join(', ')}.
+${wish?'Wunsch der Spieler (nur als Thema verstehen): '+wish:''}
+
+Logik ist am wichtigsten:
+- Klare Ursache (warum passiert das, warum gerade jetzt), ein nachvollziehbares Motiv des Endgegners, ein konkreter Einsatz und ein Grund, warum die Helden gerufen werden.
+- Der Auftrag ist mit dem Sieg über den Endgegner erfüllt.
+- Die Hinweise bauen aufeinander auf und vertiefen das Rätsel aus der Einführung. Jeder funktioniert in einem beliebigen Raum, auch wenn ein anderer verpasst wurde.
+- Finale und Ende lösen auf, was Einführung und Hinweise aufgebaut haben. Nichts Neues aus dem Nichts, keine Widersprüche.
+- Raumbeschreibungen: nur Stimmung (Geräusche, Gerüche, Spuren), keine Möbel, keine Monster, keine Türen.
+- Ereignisse: passen zur Geschichte. Wirkungen dürfen nur Dinge sein, die Spieler selbst umsetzen (Bewegung, eigene Würfel, eigene Körperpunkte, aussetzen). Niemals die Würfel oder Werte der Monster verändern. spawn=true nur, wenn laut Text ein neuer Gegner auftaucht.
+Prüfe die Geschichte vor der Antwort auf Widersprüche.
+
+Antworte nur mit JSON in genau dieser Form:
+{"title":"","intro":"5 bis 7 Sätze","goal":"1 Satz","bossName":"","bossFigure":"${bosses[0]}","clues":["","","","",""],"finale":"2 bis 3 Sätze beim Betreten des letzten Raums","outro":"2 bis 3 Sätze nach dem Sieg","rooms":["","","","","","","",""],"events":[{"trig":"room","text":"","spawn":false},{"trig":"round","text":"","spawn":true},{"trig":"search","text":"","spawn":false}]}`,{modelTier:'complex',signal,cache:false});
+  // Antwort prüfen, bevor sie ins Spiel geht
+  const str=v=>typeof v==='string'&&v.trim();
+  const list=v=>Array.isArray(v)?v.filter(str):[];
+  if(!data||![data.title,data.intro,data.goal,data.bossName,data.finale,data.outro].every(str))throw {code:'invalid_json'};
+  return {f,title:data.title,intro:data.intro,goal:data.goal,finale:data.finale,outro:data.outro,
+    boss:{k:bosses.includes(data.bossFigure)?data.bossFigure:bosses[0],n:data.bossName},
+    clues:list(data.clues),rooms:list(data.rooms),
+    events:(Array.isArray(data.events)?data.events:[]).filter(e=>e&&str(e.text)&&['room','round','search'].includes(e.trig)).map(e=>({trig:e.trig,text:e.text,spawn:e.spawn===true}))};
+}
+
+/* ---------- Geschichte aus der Claude-Version übernehmen ---------- */
+function readImport(){
+  let d;
+  try{const raw=$('#importText').value;d=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1));}
+  catch(e){throw new Error('Das ist keine vollständige Geschichte. Bitte noch einmal komplett kopieren.');}
+  const str=v=>typeof v==='string'&&v.trim();
+  const list=v=>Array.isArray(v)?v.filter(str):[];
+  if(!d||!FACTIONS[d.f]||!MON[d.boss?.k]||![d.title,d.intro,d.goal,d.boss.n,d.finale,d.outro].every(str))throw new Error('In der Geschichte fehlen Angaben. Bitte noch einmal komplett kopieren.');
+  const types=monsterTypes();
+  if(![...FACTIONS[d.f].common,...FACTIONS[d.f].elite].some(k=>types[k].count>0))throw new Error('Für diese Geschichte fehlen laut Bestand die Figuren ('+FACTIONS[d.f].n+').');
+  return {f:d.f,title:d.title,intro:d.intro,goal:d.goal,finale:d.finale,outro:d.outro,boss:{k:d.boss.k,n:d.boss.n},
+    clues:list(d.clues),rooms:list(d.rooms).length?list(d.rooms):null,
+    events:(Array.isArray(d.events)?d.events:[]).filter(e=>e&&str(e.text)&&['room','round','search'].includes(e.trig)).map(e=>({trig:e.trig,text:e.text,spawn:e.spawn===true}))};
+}
+$('#sCopy').onclick=async()=>{
+  const text=JSON.stringify(G.source);
+  try{await navigator.clipboard.writeText(text);$('#sCopy').textContent='Kopiert';}
+  catch(e){$('#copyBox').hidden=false;$('#copyText').value=text;$('#copyText').select();$('#sCopy').textContent='Text unten markieren und kopieren';}
+};
+
+// Alle Meldungen einer Aktion sammeln und am Stück vorlesen
+let buffer=[];
+function say(t,cls=''){G.log.push({t,cls});buffer.push(t);}
+function flush(){
+  if(buffer.length)speak(buffer.join(' '));
+  buffer=[];draw();store.set('dm_game4',G);
+}
+
+/* ---------- Sicht und Aufdecken ---------- */
+const monAt=(x,y)=>G.mons.find(m=>m.x===x&&m.y===y&&G.seen[K(x,y)]);
+const heroAt=(x,y)=>G.heroes.find(h=>h.x===x&&h.y===y&&!h.out);
+const furnAt=(x,y)=>G.furn.some(f=>f.cells.includes(K(x,y)));
+const passEdge=(a,b,c,d)=>AREA[b][a]===AREA[d][c]?!G.doors[edge(a,b,c,d)]||G.open[edge(a,b,c,d)]:!!G.open[edge(a,b,c,d)];
+
+function count(names){const c={};names.forEach(n=>c[n]=(c[n]||0)+1);return Object.entries(c).map(([n,v])=>v+' × '+n).join(', ');}
+
+// freie Figuren einer Art: Bestand minus alles, was gerade auf dem Tisch steht
+function free(k){
+  const onTable=G.mons.filter(m=>m.k===k&&(G.seen[K(m.x,m.y)]||m.boss)).length;
+  return G.types[k].count-onTable;
+}
+function revealRoom(r){
+  if(G.rooms[r])return;
+  G.rooms[r]=true;
+  // Figuren, die nicht mehr in der Box liegen, ersetzen oder weglassen
+  const fresh=G.mons.filter(m=>m.room===r&&!G.seen[K(m.x,m.y)]);
+  const used={};
+  for(const m of fresh){
+    if(m.boss)continue;
+    const ok=k=>free(k)-(used[k]||0)>0;
+    const k=ok(m.k)?m.k:G.pool.find(ok);
+    if(!k){G.mons.splice(G.mons.indexOf(m),1);continue;}
+    if(k!==m.k){m.k=k;m.body=G.types[k].body;}
+    used[k]=(used[k]||0)+1;
+  }
+  const here=fresh.filter(m=>G.mons.includes(m));
+  cellsOf(r).forEach(c=>G.seen[K(...c)]=1);
+  if(r===G.start)return;
+  G.opened++;
+  if(r!==G.goal){
+    // jeder zweite Raum bringt die Geschichte voran
+    if(G.opened%2===1&&G.clue<G.adv.clues.length)say(G.adv.clues[G.clue++],'story');
+    else if(G.flavor.length)say(G.flavor.pop(),'story');
+  }else say(G.adv.finale,'story');
+  const things=[...G.furn.filter(f=>f.room===r).map(f=>FUR[f.k].n),...here.map(m=>G.types[m.k].n)];
+  say(things.length?'Stellt auf: '+count(things)+'.':'Der Raum ist leer.');
+  const b=here.find(m=>m.boss);
+  if(b)say(`Die Figur mit dem goldenen Ring ist ${b.name}. Nehmt dafür: ${G.types[b.k].n}.`,'alarm');
+  else if(Math.random()<.35)fire('room');
+}
+function look(h){
+  const r=AREA[h.y][h.x];
+  if(r>=0){revealRoom(r);return;}
+  const found=[];
+  const see=(x,y)=>{if(!G.seen[K(x,y)]){G.seen[K(x,y)]=1;const m=G.mons.find(m=>m.x===x&&m.y===y);if(m)found.push(G.types[m.k].n);}};
+  // eigenes Feld und direkte Nachbarn, damit beide Gangspuren sichtbar sind
+  for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const x=h.x+a,y=h.y+b;if(inB(x,y)&&AREA[y][x]===-1)see(x,y);}
+  for(const [dx,dy] of N4){
+    let x=h.x+dx,y=h.y+dy;
+    while(inB(x,y)&&AREA[y][x]===-1){see(x,y);if(monAt(x,y))break;x+=dx;y+=dy;}
+  }
+  if(found.length)say('Im Gang lauert etwas: '+count(found)+'.','alarm');
+}
+
+/* ---------- Ereignisse ---------- */
+function fire(trig,near){
+  const i=G.events.findIndex(e=>e.trig===trig);
+  if(i<0)return false;
+  const e=G.events.splice(i,1)[0];
+  say(e.text,'story');
+  if(e.spawn)spawn(near||pick(G.heroes.filter(h=>!h.out)));
+  return true;
+}
+function spawn(h){
+  const keys=G.pool.filter(k=>free(k)>0&&G.types[k].tier<3);
+  if(!keys.length||!h)return;
+  const d=distances([[h.x,h.y]]);
+  const spot=Object.entries(d).filter(([k,v])=>v>=2&&v<=5&&G.seen[k]).map(([k])=>k.split(',').map(Number)).find(([x,y])=>!heroAt(x,y)&&!monAt(x,y));
+  if(!spot)return;
+  const k=pick(keys);
+  G.mons.push({id:Date.now(),k,x:spot[0],y:spot[1],room:AREA[spot[1]][spot[0]],body:G.types[k].body});
+  say(`Neue Figur: ${G.types[k].n}. Stellt sie dorthin, wo die Karte sie zeigt.`,'alarm');
+}
+
+/* ---------- Wege ---------- */
+function distances(starts,block=()=>false){
+  const d={},q=[];
+  starts.forEach(([x,y])=>{d[K(x,y)]=0;q.push([x,y]);});
+  for(let i=0;i<q.length;i++){
+    const [x,y]=q[i];
+    for(const [dx,dy] of N4){
+      const a=x+dx,b=y+dy,k=K(a,b);
+      if(!inB(a,b)||k in d||!passEdge(x,y,a,b)||furnAt(a,b)||block(a,b))continue;
+      d[k]=d[K(x,y)]+1;q.push([a,b]);
+    }
+  }
+  return d;
+}
+function moveHero(h,x,y){
+  if(!G.seen[K(x,y)]||furnAt(x,y)||heroAt(x,y)||monAt(x,y))return;
+  const d=distances([[h.x,h.y]],(a,b)=>!G.seen[K(a,b)]||monAt(a,b));
+  if(d[K(x,y)]===undefined)return;
+  const path=[[x,y]];
+  while(d[K(...path[0])]>0){
+    const [a,b]=path[0];
+    path.unshift(N4.map(([dx,dy])=>[a+dx,b+dy]).find(([c,e])=>d[K(c,e)]===d[K(a,b)]-1&&passEdge(c,e,a,b)));
+  }
+  for(const [a,b] of path.slice(1)){
+    h.x=a;h.y=b;
+    const t=G.traps[K(a,b)];
+    if(t){
+      delete G.traps[K(a,b)];
+      say(`${t.type}! ${HEROES[h.k].n} verliert 1 Körperpunkt und bleibt hier stehen.`,'alarm');
+      break;
+    }
+  }
+  look(h);
+}
+function openDoor(key){
+  const d=G.doors[key];
+  const near=G.heroes.some(h=>!h.out&&[d.in,d.out].some(([x,y])=>h.x===x&&h.y===y));
+  if(!near){say('Ein Held muss direkt vor der Tür stehen.');return;}
+  G.open[key]=true;
+  say('Die Tür öffnet sich knarrend.','story');
+  revealRoom(d.room);
+  G.seen[K(...d.out)]=1;
+}
+
+/* ---------- Kampf und Zargons Zug ---------- */
+const roll=n=>Array.from({length:n},()=>{const v=rnd(6);return v<3?'skull':v<5?'white':'black';});
+function zargonTurn(){
+  if(G.done)return;
+  const active=G.mons.filter(m=>G.seen[K(m.x,m.y)]);
+  if(!active.length)say('Zargon wartet. Kein Monster kann euch sehen.');
+  for(const m of active){
+    const t=G.types[m.k],alive=G.heroes.filter(h=>!h.out);
+    if(!alive.length)break;
+    const adj=()=>alive.filter(h=>Math.abs(h.x-m.x)+Math.abs(h.y-m.y)===1&&passEdge(m.x,m.y,h.x,h.y));
+    if(!adj().length){
+      // Ziel: freie Felder neben einem Helden
+      const goals=[];
+      alive.forEach(h=>N4.forEach(([dx,dy])=>{const a=h.x+dx,b=h.y+dy;if(inB(a,b)&&passEdge(h.x,h.y,a,b)&&!furnAt(a,b)&&!heroAt(a,b)&&(!monAt(a,b)))goals.push([a,b]);}));
+      const d=distances(goals,(a,b)=>!!(monAt(a,b)&&!(a===m.x&&b===m.y))||!!heroAt(a,b));
+      let steps=0;
+      while(steps<t.move&&d[K(m.x,m.y)]>0){
+        const nx=N4.map(([dx,dy])=>[m.x+dx,m.y+dy]).find(([a,b])=>d[K(a,b)]===d[K(m.x,m.y)]-1&&passEdge(m.x,m.y,a,b));
+        if(!nx)break;
+        [m.x,m.y]=nx;G.seen[K(...nx)]=1;steps++;
+      }
+      if(steps)say(`${t.n} rückt ${steps} Felder vor. Bitte die Figur versetzen.`);
+    }
+    const targets=adj();
+    if(targets.length){
+      const h=pick(targets);
+      const skulls=roll(t.atk).filter(v=>v==='skull').length;
+      if(!skulls){say(`${t.n} greift ${HEROES[h.k].n} an und verfehlt.`);continue;}
+      say(`${t.n} greift ${HEROES[h.k].n} an: ${skulls===1?'1 Totenkopf':skulls+' Totenköpfe'}. ${HEROES[h.k].n}, würfle deine Verteidigung!`,'alarm');
+    }
+  }
+  G.round++;
+  if(G.round%3===0)fire('round');
+  say(`Runde ${G.round}. Die Helden sind am Zug.`);
+}
+
+/* ---------- Zeichnen ---------- */
+function draw(){
+  const spoil=G.spoil;
+  const vis=(x,y)=>spoil||G.seen[K(x,y)];
+  let s='';
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const r=AREA[y][x];
+    const fill=vis(x,y)?(r<0?'#cfc7b2':ROOMS[r][4]):(r<0?'#34313a':'#232027');
+    s+=`<rect x="${x*S}" y="${y*S}" width="${S}" height="${S}" fill="${fill}" stroke="#000" stroke-opacity=".25" data-t="${x},${y}"/>`;
+  }
+  let walls='';
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    if(x+1<W&&AREA[y][x]!==AREA[y][x+1])walls+=`M${(x+1)*S} ${y*S}v${S}`;
+    if(y+1<H&&AREA[y][x]!==AREA[y+1][x])walls+=`M${x*S} ${(y+1)*S}h${S}`;
+  }
+  s+=`<path d="${walls}" fill="none" stroke="#0b0a0c" stroke-width="3" stroke-linecap="square" pointer-events="none"/>`;
+  const label=(x,y,t,size=8,col='#fff')=>`<text x="${x}" y="${y}" font-size="${size}" fill="${col}" text-anchor="middle" dominant-baseline="central" pointer-events="none">${esc(t)}</text>`;
+  const [sx,sy]=G.stairs;
+  s+=`<path d="M${sx*S+3} ${sy*S+17}h4v-4h4v-4h4v-4h3" fill="none" stroke="#3b2f1c" stroke-width="2" pointer-events="none"/>`;
+  G.furn.forEach(f=>{
+    if(!vis(f.x,f.y))return;
+    s+=`<rect x="${f.x*S+2}" y="${f.y*S+2}" width="${f.w*S-4}" height="${f.h*S-4}" rx="3" fill="${FUR[f.k].c}" stroke="#1d130a" pointer-events="none"/>`+label((f.x+f.w/2)*S,(f.y+f.h/2)*S,f.w===1?FUR[f.k].s.slice(0,2):FUR[f.k].s,7);
+  });
+  Object.entries(G.traps).forEach(([k,t])=>{
+    const [x,y]=k.split(',').map(Number);
+    if(t.found||spoil)s+=label(x*S+10,y*S+10,'✕',16,'#8b1e16');
+  });
+  Object.entries(G.doors).forEach(([key,d])=>{
+    if(!vis(...d.in)&&!vis(...d.out))return;
+    const [a,b]=d.in,[c,e]=d.out,vert=a!==c;
+    const x=vert?Math.max(a,c)*S-4:a*S+2,y=vert?b*S+2:Math.max(b,e)*S-4;
+    s+=`<rect x="${x}" y="${y}" width="${vert?8:16}" height="${vert?16:8}" fill="${G.open[key]?'#e9dfc8':'#c0661f'}" stroke="#000" pointer-events="none"/>`;
+    // große unsichtbare Tippfläche
+    if(!G.open[key])s+=`<circle cx="${x+(vert?4:8)}" cy="${y+(vert?8:4)}" r="9" fill="transparent" data-door="${key}"/>`;
+  });
+  const token=(x,y,col,t,ring)=>`<circle cx="${x*S+10}" cy="${y*S+10}" r="8.5" fill="${col}" stroke="${ring}" stroke-width="2" pointer-events="none"/>`+label(x*S+10,y*S+10,t);
+  G.mons.forEach(m=>{if(vis(m.x,m.y))s+=token(m.x,m.y,G.types[m.k].c,G.types[m.k].s,m.boss?'#ffd36b':'#000');});
+  const tm=G.mons.find(m=>m.id===G.target);
+  if(tm)s+=`<circle cx="${tm.x*S+10}" cy="${tm.y*S+10}" r="12" fill="none" stroke="#ff4d3d" stroke-width="2.5" pointer-events="none"/>`;
+  G.heroes.forEach((h,i)=>{if(!h.out)s+=token(h.x,h.y,HEROES[h.k].c,HEROES[h.k].s||HEROES[h.k].n[0],i===G.sel?'#fff':'#000');});
+  $('#board').innerHTML=s;
+  $('#qTitle').textContent=G.title;
+  const cur=G.heroes[G.sel];
+  $('#heroBar').innerHTML=G.heroes.map((h,i)=>`<button data-i="${i}" class="${i===G.sel?'on':''}">${HEROES[h.k].n}${h.out?' (gefallen)':''}</button>`).join('')+`<button data-out="1">${cur.out?'Wieder ins Spiel':'Held ist gefallen'}</button>`;
+  const m=G.mons.find(m=>m.id===G.target);
+  $('#ctx').classList.toggle('attack',!!m);
+  $('#ctx').innerHTML=m?`<strong>⚔ Angriff auf ${esc(m.name?m.name+' ('+G.types[m.k].n+')':G.types[m.k].n)}</strong><span>Verteidigung ${G.types[m.k].def} · Leben ${m.body}</span><span class="row">Eure Totenköpfe: ${[1,2,3,4,5,6].map(n=>`<button data-skulls="${n}">${n}</button>`).join('')}</span><button data-a="direct">1 Schaden ohne Abwehr</button><button data-a="cancel">Abbrechen</button>`:'<span>Held wählen, dann Zielfeld antippen. Monster antippen = angreifen. Orange Tür antippen = öffnen.</span>';
+  $('#log').innerHTML=G.log.slice(-30).reverse().map(l=>`<p class="${l.cls}">${esc(l.t)}</p>`).join('');
+  $('#spoiler').classList.toggle('on',!!spoil);
+}
+
+/* ---------- Bedienung ---------- */
+$('#board').onclick=e=>{
+  const door=e.target.dataset.door,t=e.target.dataset.t;
+  if(G.done)return;
+  if(door){openDoor(door);flush();return;}
+  if(!t)return;
+  const [x,y]=t.split(',').map(Number);
+  const m=monAt(x,y),hi=G.heroes.findIndex(h=>h.x===x&&h.y===y&&!h.out);
+  if(m){G.target=m.id;}
+  else if(hi>=0){G.sel=hi;G.target=null;}
+  else{G.target=null;const h=G.heroes[G.sel];if(h&&!h.out)moveHero(h,x,y);}
+  flush();
+};
+$('#heroBar').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.i!==undefined)G.sel=+b.dataset.i;
+  else{
+    const h=G.heroes[G.sel];
+    // Beim Zurückholen darf das Feld nicht belegt sein
+    if(h.out&&(heroAt(h.x,h.y)||monAt(h.x,h.y))){say('Auf diesem Feld steht gerade jemand.');}
+    else{
+      h.out=!h.out;
+      if(G.heroes.every(h=>h.out)){G.done=true;say('Alle Helden sind gefallen. Zargons Gelächter erfüllt die Gänge.','alarm');}
+      else G.done=G.won;
+    }
+  }
+  flush();
+};
+function damage(m,n){
+  const name=m.name||G.types[m.k].n;
+  m.body-=n;
+  if(m.body>0){say(`${name} nimmt ${n} Schaden und hat noch ${m.body} Leben.`);return;}
+  G.mons=G.mons.filter(x=>x!==m);G.target=null;
+  say(`${name} ist besiegt. Nehmt die Figur vom Brett.`);
+  if(m.boss){G.done=G.won=true;say('Sieg! '+G.adv.outro,'story');}
+}
+$('#ctx').onclick=e=>{
+  const b=e.target.closest('button'),m=G.mons.find(m=>m.id===G.target);
+  if(!b||!m||G.done)return;
+  const t=G.types[m.k];
+  if(b.dataset.skulls){
+    const skulls=+b.dataset.skulls;
+    const shields=roll(t.def).filter(v=>v==='black').length;
+    const dmg=Math.max(0,skulls-shields);
+    say(`${m.name||t.n} verteidigt sich: ${shields===1?'1 Schild':shields+' Schilde'}.`);
+    if(dmg)damage(m,dmg);else say('Der Angriff wird abgewehrt.');
+    G.target=null;
+  }else if(b.dataset.a==='direct')damage(m,1);
+  else G.target=null;
+  flush();
+};
+$('#search').onclick=()=>{
+  const h=G.heroes[G.sel];if(!h||h.out||G.done)return;
+  const r=AREA[h.y][h.x],k=r+':'+h.k;
+  if(r<0)say('Schätze findet ihr nur in Räumen.');
+  else if(G.mons.some(m=>AREA[m.y][m.x]===r))say('Solange Monster im Raum sind, könnt ihr nicht suchen.');
+  else if(G.searched[k])say(`${HEROES[h.k].n} hat diesen Raum schon durchsucht.`);
+  else{G.searched[k]=1;if(!(Math.random()<.4&&fire('search',h)))say(`${HEROES[h.k].n} darf eine Schatzkarte ziehen.`);}
+  flush();
+};
+$('#traps').onclick=()=>{
+  const h=G.heroes[G.sel];if(!h||h.out||G.done)return;
+  const found=Object.entries(G.traps).filter(([k,t])=>G.seen[k]&&!t.found&&(([x,y])=>Math.abs(x-h.x)+Math.abs(y-h.y)<=6)(k.split(',').map(Number)));
+  found.forEach(([,t])=>t.found=true);
+  say(found.length?`${found.length} Falle(n) entdeckt und markiert.`:'Keine Fallen zu sehen.');
+  flush();
+};
+$('#zargon').onclick=()=>{zargonTurn();flush();};
+$('#voiceBtn').onclick=e=>{voiceOn=!voiceOn;e.target.textContent='Vorlesen: '+(voiceOn?'an':'aus');if(!voiceOn)stopSpeak();};
+$('#repeat').onclick=()=>speak(lastText);
+$('#spoiler').onclick=()=>{G.spoil=!G.spoil;draw();};
+$('#quit').onclick=()=>{stopSpeak();$('#game').hidden=true;$('#setup').hidden=false;renderSetup();};
+
+function openStory(){
+  $('#sTitle').textContent=G.title;
+  $('#sIntro').textContent=G.adv.intro;
+  $('#sGoal').textContent='Euer Auftrag: '+G.adv.goal;
+  $('#sCopy').hidden=WEB||!G.source;
+  $('#sCopy').textContent='Geschichte kopieren';$('#copyBox').hidden=true;
+  $('#story').showModal();
+}
+$('#storyBtn').onclick=openStory;
+$('#sRead').onclick=()=>{const on=voiceOn;voiceOn=true;speak(G.title+'. '+G.adv.intro+' Euer Auftrag: '+G.adv.goal);voiceOn=on;};
+$('#sStart').onclick=()=>{stopSpeak();$('#story').close();};
+function showGame(){$('#setup').hidden=true;$('#game').hidden=false;scrollTo(0,0);}
+function startGame(custom){
+  G=generate(custom);G.log=[];showGame();
+  say('Euer Auftrag: '+G.adv.goal,'story');
+  say('Stellt die Helden in den Startraum an der Treppe.');
+  revealRoom(G.start);
+  // Start ohne Vorlesen: die Einführung läuft über das Story-Fenster
+  buffer=[];flush();openStory();
+}
+let genCtl=null;
+$('#src').onchange=()=>{$('#wish').hidden=$('#src').value!=='ai';$('#importBox').hidden=$('#src').value!=='paste';};
+$('#stopGen').onclick=()=>genCtl?.abort();
+$('#gen').onclick=async()=>{
+  if(!cfg.heroes.length){cfg.heroes=['barbar'];renderSetup();}
+  $('#genStatus').textContent='';
+  if($('#src').value==='paste'){
+    try{startGame(readImport());}catch(e){$('#genStatus').textContent=e.message;}
+    return;
+  }
+  if($('#src').value!=='ai'||!askClaude){startGame();return;}
+  genCtl=new AbortController();
+  $('#gen').disabled=true;$('#stopGen').hidden=false;
+  $('#genStatus').textContent='Claude schreibt euer Abenteuer. Das kann ein bis zwei Minuten dauern …';
+  try{
+    const adv=await writeAdventure(genCtl.signal);
+    $('#genStatus').textContent='';
+    startGame(adv);
+  }catch(e){
+    $('#genStatus').textContent=e.code==='cancelled'?'Abgebrochen.':e.code==='rate_limited'?'Gerade zu viele Anfragen oder euer Claude-Limit ist erreicht. Wählt solange eine feste Story.':e.code==='not_granted'?'Claude darf für diese Seite nicht genutzt werden. Wählt eine feste Story.':'Das hat nicht geklappt. Bitte noch einmal versuchen oder eine feste Story wählen.';
+  }finally{
+    $('#gen').disabled=false;$('#stopGen').hidden=true;
+  }
+};
+$('#resume').onclick=()=>{G=store.get('dm_game4');if(!G)return;showGame();draw();};
+renderSetup();
+if(WEB){
+  $('#src').options[1].remove();
+  $('#src').add(new Option('aus Claude einfügen','paste'));
+  voiceOptions([]);
+  $('#iwSetup').hidden=false;
+  for(const [id,k] of [['iwUrl','iw_url'],['iwCode','iw_code'],['iwModel','iw_model']]){
+    const el=$('#'+id);if(pref(k))el.value=pref(k);el.onchange=()=>pref(k,el.value);
+  }
+  $('#voiceSel').onchange=e=>pref('dm_voice',e.target.value);
+  $('#iwConnect').onclick=iwConnect;
+  document.addEventListener('pointerdown',unlockAudio);
+  if($('#iwUrl').value&&$('#iwCode').value)iwConnect();else{$('#iwSetup').open=true;voiceInfo('Noch nicht mit Inworld verbunden. Piper liest.');}
+}
+</script>
+</body>
+</html>
